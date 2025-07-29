@@ -1,0 +1,15 @@
+# Base directory for ASG sponges data; the repo will be cloned here
+data: /home/kim/idb/Data
+extra_sequences: /home/kim/idb/Data/Demospongiae/Halisarca_dujardini/genome/SkHd2_zenodo_v2/SkHd2_protein_coding_genes.faa
+
+# Path to the query FASTA (default: query.faa in working dir)
+query: query.faa
+
+# DIAMOND parameters
+evalue: 1e-10
+matrix: BLOSUM45
+min_qcov: 50          # minimum query coverage (%)
+min_scov: 50          # minimum subject coverage (%)
+min_id: 20            # minimum percent identity (%)
+blast_fields: "qseqid sseqid qcovhsp pident ppos length qlen slen qstart qend sstart send mismatch gapopen evalue bitscore"
+max_threads: 8        # threads for parallel steps
