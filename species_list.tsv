@@ -1,62 +1,63 @@
-id	species	class
-ocSycCili1	Sycon ciliatum	Calcarea
-odAgeClat2	Agelas clathrodes	Demospongiae
-odAgeConi1	Agelas conifera	Demospongiae
-odAgeOroi1	Agelas oroides	Demospongiae
-odAgeTubu1	Agelas tubulata	Demospongiae
-odAioCras1	Aiolochroia crassa	Demospongiae
-odAplAero1	Aplysina aerophoba	Demospongiae
-odAplCave1	Aplysina cavernicola	Demospongiae
-odAplInsu1	Aplysina insularis	Demospongiae
-odAxiDami1	Axinella damicornis	Demospongiae
-odAxiPoly1	Axinella polypoides	Demospongiae
-odCalManu1	Callyspongia manus	Demospongiae
-odChoAust1	Chondrilla australiensis	Demospongiae
-odChoCari5	Chondrilla caribensis	Demospongiae
-odChoReni1	Chondrosia reniformis	Demospongiae
-odCliOrie1	Cliona orientalis	Demospongiae
-odCraCram1	Crambe crambe	Demospongiae
-odCymConc1	Cymbastela concentrica	Demospongiae
-odDiaEryt1	Diacarnus erythraeanus	Demospongiae
-odDysAvar1	Dysidea avara	Demospongiae
-odEphMuel1	Ephydatia muelleri	Demospongiae
-odEunFrag1	Eunapius fragilis	Demospongiae
-odGeoMaca1	Geodia macandrewii	Demospongiae
-odGeoParv2	Geodia parva	Demospongiae
-odGeoPhle1	Geodia phlegraei	Demospongiae
-odHalPani1	Halichondria panicea	Demospongiae
-odHalCine1	Haliclona cinerea	Demospongiae
-odHalIndi2	Haliclona indistincta	Demospongiae
-odHalCaeu1	Halisarca caerulea	Demospongiae
-odHalSpea1	Haplosclerida sp.GHC0000330	Demospongiae
-odIanBast1	Ianthella basta	Demospongiae
-odLycHypo2	Lycopodina hypogea	Demospongiae
-odNeoBowe1	Neoschrammeniella bowerbankii	Demospongiae
-odPacOvis1	Pachastrella ovisternata	Demospongiae
-odPenTurm1	Penares turmericolor	Demospongiae
-odPetFici3	Petrosia ficiformis	Demospongiae
-odPhaRobu1	Phakellia robusta	Demospongiae
-odPhaVent3	Phakellia ventilabrum	Demospongiae
-odPhaVent1	Phakellia ventilabrum	Demospongiae
-odCarFoli1	Phyllospongia foliascens	Demospongiae
-odPleTurb1	Pleroma turbinatum	Demospongiae
-odRhaGlob2	Rhabdastrella globostellata	Demospongiae
-odRhoOdor1	Rhopaloeides odorabile	Demospongiae
-odSphPapi1	Spheciospongia papillosa	Demospongiae
-odSpoOffi2	Spongia lamella	Demospongiae
-odSpoOffi1	Spongia officinalis	Demospongiae
-odSpoLacu1	Spongilla lacustris	Demospongiae
-odSteRaph1	Stelletta rhaphidiophora	Demospongiae
-odSubSpea1	Suberites sp.UCMPWC859	Demospongiae
-odTetCali1	Tethya californiana	Demospongiae
-odTheVald1	Thenea valdiviae	Demospongiae
-odTheSwin1	Theonella swinhoei	Demospongiae
-odXesBerg1	Xestospongia bergquistia	Demospongiae
-odXesMuta1	Xestospongia muta	Demospongiae
-ohAphBeat7	Aphrocallistes beatrix	Hexactinellida
-ohAscMega1	Asconema megaatrialia	Hexactinellida
-ohBolCyan1	Bolosoma cyanae	Hexactinellida
-ohCorPlag1	Corbitella plagiariorum	Hexactinellida
-ooCorCand1	Corticium candelabrum	Homoscleromorpha
-ooOscLobu1	Oscarella lobularis	Homoscleromorpha
-SkHd2	Halisarca dujardinii	Demospongiae
+id	species	class	source	path
+ocSycCili1	Sycon ciliatum	Calcarea	ASG
+odAgeClat2	Agelas clathrodes	Demospongiae	ASG
+odAgeConi1	Agelas conifera	Demospongiae	ASG
+odAgeOroi1	Agelas oroides	Demospongiae	ASG
+odAgeTubu1	Agelas tubulata	Demospongiae	ASG
+odAioCras1	Aiolochroia crassa	Demospongiae	ASG
+odAplAero1	Aplysina aerophoba	Demospongiae	ASG
+odAplCave1	Aplysina cavernicola	Demospongiae	ASG
+odAplInsu1	Aplysina insularis	Demospongiae	ASG
+odAxiDami1	Axinella damicornis	Demospongiae	ASG
+odAxiPoly1	Axinella polypoides	Demospongiae	ASG
+odCalManu1	Callyspongia manus	Demospongiae	ASG
+odChoAust1	Chondrilla australiensis	Demospongiae	ASG
+odChoCari5	Chondrilla caribensis	Demospongiae	ASG
+odChoReni1	Chondrosia reniformis	Demospongiae	ASG
+odCliOrie1	Cliona orientalis	Demospongiae	ASG
+odCraCram1	Crambe crambe	Demospongiae	ASG
+odCymConc1	Cymbastela concentrica	Demospongiae	ASG
+odDiaEryt1	Diacarnus erythraeanus	Demospongiae	ASG
+odDysAvar1	Dysidea avara	Demospongiae	ASG
+odEphMuel1	Ephydatia muelleri	Demospongiae	ASG
+odEunFrag1	Eunapius fragilis	Demospongiae	ASG
+odGeoMaca1	Geodia macandrewii	Demospongiae	ASG
+odGeoParv2	Geodia parva	Demospongiae	ASG
+odGeoPhle1	Geodia phlegraei	Demospongiae	ASG
+odHalPani1	Halichondria panicea	Demospongiae	ASG
+odHalCine1	Haliclona cinerea	Demospongiae	ASG
+odHalIndi2	Haliclona indistincta	Demospongiae	ASG
+odHalCaeu1	Halisarca caerulea	Demospongiae	ASG
+odHalSpea1	Haplosclerida sp.GHC0000330	Demospongiae	ASG
+odIanBast1	Ianthella basta	Demospongiae	ASG
+odLycHypo2	Lycopodina hypogea	Demospongiae	ASG
+odNeoBowe1	Neoschrammeniella bowerbankii	Demospongiae	ASG
+odPacOvis1	Pachastrella ovisternata	Demospongiae	ASG
+odPenTurm1	Penares turmericolor	Demospongiae	ASG
+odPetFici3	Petrosia ficiformis	Demospongiae	ASG
+odPhaRobu1	Phakellia robusta	Demospongiae	ASG
+odPhaVent3	Phakellia ventilabrum	Demospongiae	ASG
+odPhaVent1	Phakellia ventilabrum	Demospongiae	ASG
+odCarFoli1	Phyllospongia foliascens	Demospongiae	ASG
+odPleTurb1	Pleroma turbinatum	Demospongiae	ASG
+odRhaGlob2	Rhabdastrella globostellata	Demospongiae	ASG
+odRhoOdor1	Rhopaloeides odorabile	Demospongiae	ASG
+odSphPapi1	Spheciospongia papillosa	Demospongiae	ASG
+odSpoOffi2	Spongia lamella	Demospongiae	ASG
+odSpoOffi1	Spongia officinalis	Demospongiae	ASG
+odSpoLacu1	Spongilla lacustris	Demospongiae	ASG
+odSteRaph1	Stelletta rhaphidiophora	Demospongiae	ASG
+odSubSpea1	Suberites sp.UCMPWC859	Demospongiae	ASG
+odTetCali1	Tethya californiana	Demospongiae	ASG
+odTheVald1	Thenea valdiviae	Demospongiae	ASG
+odTheSwin1	Theonella swinhoei	Demospongiae	ASG
+odXesBerg1	Xestospongia bergquistia	Demospongiae	ASG
+odXesMuta1	Xestospongia muta	Demospongiae	ASG
+ohAphBeat7	Aphrocallistes beatrix	Hexactinellida	ASG
+ohAscMega1	Asconema megaatrialia	Hexactinellida	ASG
+ohBolCyan1	Bolosoma cyanae	Hexactinellida	ASG
+ohCorPlag1	Corbitella plagiariorum	Hexactinellida	ASG
+ooCorCand1	Corticium candelabrum	Homoscleromorpha	ASG
+ooOscLobu1	Oscarella lobularis	Homoscleromorpha	ASG
+SkHd2	Halisarca dujardinii	Demospongiae	local	/home/kim/idb/Data/Demospongiae/Halisarca_dujardini/genome/SkHd2_zenodo_v2/SkHd2_protein_coding_genes.faa
+Aque1	Amphimedon queenslandica	Demospongiae	RefSeq	GCF_000090795.2

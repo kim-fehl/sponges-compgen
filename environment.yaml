@@ -1,0 +1,21 @@
+name: sponge_analysis
+channels:
+  - conda-forge
+  - bioconda
+  - defaults
+dependencies:
+  - python=3.9
+  - ncbi-datasets-cli
+  - pandas
+  - matplotlib
+  - seaborn
+  - snakemake
+  - biopython
+  - pigz
+  - diamond
+  - seqkit
+  - agat
+  - perl
+  - pip
+  - pip:
+    - openpyxl

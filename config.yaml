@@ -1,9 +1,12 @@
 # Base directory for ASG sponges data; the repo will be cloned here
 data: /home/kim/idb/Data
-extra_sequences: /home/kim/idb/Data/Demospongiae/Halisarca_dujardini/genome/SkHd2_zenodo_v2/SkHd2_protein_coding_genes.faa
 
-# Path to the query FASTA (default: query.faa in working dir)
+# Inputs
+species_list: species_list.tsv
 query: query.faa
+
+# Outputs
+results_dir: results
 
 # DIAMOND parameters
 evalue: 1e-10
