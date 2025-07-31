@@ -1,0 +1,269 @@
+# Snakemake workflow to:
+#   1. Clone the sponge_annotations repo
+#   2. Process annotation results under sponge_annotations/results
+#   3. Detect available software outputs per sample (braker preferred over galba)
+#   4. Decompress, rename, prefix headers/attributes
+#   5. Separate GTF compression into its own rule
+#   6. Merge all selected .faa into a single file
+
+import os
+import pandas as pd
+import peppy
+
+configfile: "config/config.yaml"
+
+test = config["query"]
+print(test)
+# Load the PEP project
+project = peppy.Project(config["pepfile"])
+samples = project.samples
+
+# Choose preferred annotation software for each sample, checking both pre- and post-renamed files
+def select_asg_annotation(asg_samples):
+    selected = {}
+    for s in asg_samples:
+        for sw in config["annot_software_priority"]:
+            faa   = os.path.join("resources/asg_data", s, f"{s}.{sw}.faa")
+            if os.path.exists(faa):
+                selected[s] = sw
+                break
+    return selected
+
+# Use semantic helpers to filter samples by source
+asg_samples = [s for s in samples if s['source'] == 'ASG']
+refseq_samples = [s for s in samples if s['source'] == 'RefSeq']
+local_samples = [s for s in samples if s['source'] == 'local']
+selected_asg_annots = select_asg_annotation([s.sample_name for s in asg_samples])
+
+# Aggregate final targets, including merged FASTA
+rule all:
+    input:
+        "resources/asg_data/sponge_annotations/.git",
+        "results/blast_results_representative.tsv"
+
+# Clone the repository
+rule clone_asg_repo:
+    output: directory("resources/asg_data/sponge_annotations/.git")
+    shell:
+        r"""
+        if [ ! -d "{output}" ]; then
+            git clone {config["asg_annot_repo_url"]} resources/asg_data
+            mv resources/asg_data/sponge_annotations/results/* resources/asg_data/
+        fi
+        """
+
+# Process protein FASTA (.aa.xz → .faa)
+rule process_asg_faa:
+    input:
+        aa_xz = "resources/asg_data/{sample}/{software}.aa.xz"
+    output:
+        faa   = "resources/asg_data/{sample}/{sample}.{software}.faa"
+    threads: 1
+    shell:
+        r"""
+        unxz {input.aa_xz}
+        mv {wildcards.software}.aa {output.faa}
+        seqkit replace \
+            -p '^>' \
+            -r '>{wildcards.sample}.{wildcards.software}.' \
+            --out-file {output.faa} {output.faa}
+        """
+
+# Process GTF (decompress and prefix)
+rule process_asg_gtf:
+    input:
+        gtf_xz = "resources/asg_data/{sample}/{software}.gtf.xz"
+    output:
+        gtf    = "resources/asg_data/{sample}/{sample}.{software}.gtf"
+    threads: 1
+    shell:
+        r"""
+        unxz {input.gtf_xz}
+        mv {wildcards.software}.gtf {output.gtf}
+        sed -E \
+            "s/(gene_id|transcript_id) \"([^\"]+)\"/\1 \"{wildcards.sample}.{wildcards.software}.\2\"/g" \
+            {output.gtf} \
+        > {output.gtf}.tmp && mv {output.gtf}.tmp {output.gtf}
+        """
+
+# Compress GTF to .gtf.gz
+rule compress_asg_gtf:
+    input:
+        gtf = "resources/asg_data/{sample}/{sample}.{software}.gtf"
+    output:
+        gtf_gz = "resources/asg_data/{sample}/{sample}.{software}.gtf.gz"
+    threads: 1
+    shell:
+        "pigz -p {threads} -c {input.gtf} > {output.gtf_gz}"
+
+
+rule download_refseq:
+    """
+    Download genome data using NCBI datasets command-line tool
+    """
+    output:
+        fna = "resources/refseq_data/{abbr}__{asm}_genomic.fna",
+        gff = "resources/refseq_data/{abbr}__{asm}_genomic.gff"
+    log:
+        os.path.abspath("logs/{abbr}__{asm}.download.log")
+    shell:
+        r"""
+        # Create a temporary directory
+        TMPDIR=$(mktemp -d)
+        cd $TMPDIR
+
+        datasets download genome accession {wildcards.asm} \
+            --include genome,gff3 \
+            --no-progressbar \
+            --filename {wildcards.asm}.zip 2> {log}
+
+        unzip -q {wildcards.asm}.zip && rm {wildcards.asm}.zip
+        mv $(find ncbi_dataset -name "*.fna" | head -1) {output.fna}
+        mv $(find ncbi_dataset -name "*.gff" | head -1) {output.gff} 
+        
+        rm -rf $TMPDIR
+        """
+
+rule process_refseq_faa:
+    """
+    From downloaded .fna + .gff, extract proteins and
+    rename headers to ABBR.refseq.GeneID.X# using AGAT + Perl.
+    """
+    input:
+        fna="resources/refseq_data/{abbr}__{asm}_genomic.fna",
+        gff="resources/refseq_data/{abbr}__{asm}_genomic.gff"
+    output:
+        agat_faa = temp("resources/refseq_data/{abbr}__{asm}_genomic.tmp.faa"),
+        agat_log = temp("resources/refseq_data/{abbr}__{asm}_genomic.agat.log"),
+        faa           = "resources/refseq_data/{abbr}__{asm}.refseq.faa"
+    params:
+        script = "workflow/scripts/process_refseq_headers.pl"
+    shell:
+        r"""
+        # Extract protein sequences to temporary file
+        agat_sp_extract_sequences.pl \\
+          -f {input.fna} \\
+          -g {input.gff} \\
+          --protein \\
+          --keep_parent_attributes \\
+          --output {output.agat_faa} \\
+          &> {output.agat_log}
+
+        # Process headers with Perl
+        perl {params.script} {wildcards.abbr} {output.agat_faa} {output.faa}
+        """
+
+
+# Merge all selected .faa into one FASTA and compress it
+rule merge_faa:
+    input:
+        asg_faa = [os.path.join("resources/asg_data", s.sample_name, f"{s.sample_name}.{selected_asg_annots[s.sample_name]}.faa")
+                   for s in asg_samples if s.sample_name in selected_asg_annots],
+        refseq_faa = [os.path.join("resources/refseq_data", f"{s.sample_name}__{s.path}.refseq.faa")
+                     for s in refseq_samples],
+        local_faa = [s.path for s in local_samples]
+    output:
+        "resources/all_samples.faa.gz"
+    threads: config["max_threads"]
+    shell:
+        "cat {input.asg_faa} {input.refseq_faa} {input.local_faa} | pigz -p {threads} > {output}"
+
+# Build a DIAMOND database
+rule build_diamond_db:
+    input:
+        "resources/all_samples.faa.gz"
+    output:
+        "resources/all_samples.dmnd"
+    threads: 1
+    shell:
+        "gunzip -c {input} | diamond makedb --in - -d {output}"
+
+# Run DIAMOND search with identity and coverage filters
+rule diamond_search:
+    input:
+        db    = "resources/all_samples.dmnd",
+        query = config["query"]
+    output:
+        raw      = "results/blast_results_raw.tsv"
+    params:
+        evalue    = config["evalue"],
+        matrix    = config["matrix"],
+        min_id    = config["min_id"],
+        min_qcov  = config["min_qcov"],
+        min_scov  = config["min_scov"],
+        fmt6      = config["blast_fields"]
+    threads: config["max_threads"]
+    shell:
+        r"""
+        diamond blastp --very-sensitive --db {input.db} \
+            --query {input.query} \
+            --out {output.raw} \
+            --outfmt 6 {params.fmt6} \
+            --evalue {params.evalue} \
+            --matrix {params.matrix} \
+            --id {params.min_id} \
+            --query-cover {params.min_qcov} \
+            --subject-cover {params.min_scov} \
+            -k0 -p {threads}
+        """
+
+
+# Select best hits per gene using pandas
+rule select_best_hits:
+    input:
+        raw            = "results/blast_results_raw.tsv"
+    output:
+        selected       = "results/blast_results_selected.tsv",
+        representative = "results/blast_results_representative.tsv"
+    run:
+        # Load results
+        df = pd.read_csv(input.raw, sep='\t', header=None, names=config["blast_fields"].split())
+
+        # Load species metadata directly from the PEP sample table path
+        species_meta = pd.read_csv(config["sample_table"], sep=",", quotechar='"', escapechar='\\')
+        species_meta = species_meta.set_index('sample_name')
+
+        # Check if the sseqid follows our 4-part naming convention: species.software.gene.transcript
+        parts_count = df['sseqid'].str.count('\.') + 1
+        invalid_ids = df.loc[parts_count != 4, 'sseqid'].unique()
+        if len(invalid_ids) > 0:
+            error_msg = "ERROR: Found sequence IDs that don't follow the required 4-part naming convention:\n"
+            error_msg += "Sequence IDs must be in format: species.annotation.gene.isoform\n"
+            error_msg += f"Examples of problematic IDs: {list(invalid_ids[:3])}\n"
+            error_msg += "Please ensure all input FASTA files follow this convention."
+            raise Exception(error_msg)
+
+        # Split sseqid into fields
+        df[['genome','software','sseqid_gene','sseqid_transcript']] = df['sseqid'].str.split('.', expand=True)
+
+        # Compute length difference
+        df['len_diff'] = (df['length'] - df['qlen']).abs()
+
+        # Sort and select best per species+gene
+        df_sorted = df.sort_values(
+            by=['qseqid','genome','pident','len_diff','sseqid'],
+            ascending=[True,True,False,True,True]
+        )
+
+        # Selected results: reduced transcripts diversity
+        df_best = df_sorted.drop_duplicates(subset=['qseqid','genome','sseqid_gene'], keep='first')
+        df_best.to_csv(output.selected, sep='\t', index=False)
+
+        # Representative: one per sample_id
+        df_rep = df_sorted.drop_duplicates(subset=['qseqid','genome'], keep='first')
+
+        # Add species and class information from metadata
+        df_rep_meta = df_rep.merge(
+            species_meta[['species', 'class']], 
+            left_on='genome',
+            right_index=True, 
+            how='left'
+        ).rename(columns={
+            'qseqid': 'gene_name',
+            'sseqid': 'transcript_id'
+        })
+        df_rep_meta['len_diff'] = df_rep_meta['slen'] - df_rep_meta['qlen']
+        ordered_columns = (['gene_name', 'genome', 'species', 'class', 'transcript_id', 'len_diff'] +
+                           config["blast_fields"].split()[2:])
+
+        df_rep_meta[ordered_columns].to_csv(output.representative, sep='\t', index=False)

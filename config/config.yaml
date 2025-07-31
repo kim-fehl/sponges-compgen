@@ -1,9 +1,9 @@
-# Base directory for ASG sponges data; the repo will be cloned here
-data: /home/kim/idb/Data
-
 # Inputs
-species_list: species_list.tsv
-query: query.faa
+pepfile:                  "config/pep_config.yaml"
+sample_table:             "config/species.csv"
+query:                    "config/query.faa"
+asg_annot_repo_url:       "https://github.com/Aquatic-Symbiosis-Genomics-Project/sponge_annotations"
+annot_software_priority:  ["braker", "galba"]  # preference order
 
 # Outputs
 results_dir: results

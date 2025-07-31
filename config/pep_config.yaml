@@ -1,0 +1,16 @@
+
+pep_version: 2.0.0
+sample_table: species.csv
+
+project_name: sponge_proteins_analysis
+description: Analysis of protein sequences from sponge genomes
+
+sample_attributes:
+  species:
+    description: Scientific name of the species
+  class:
+    description: Taxonomic class
+  source:
+    description: Source of the genome data (ASG, RefSeq, or local)
+  path:
+    description: Path to the data file or RefSeq accession number
