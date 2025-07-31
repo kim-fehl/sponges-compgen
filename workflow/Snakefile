@@ -38,8 +38,20 @@ selected_asg_annots = select_asg_annotation([s.sample_name for s in asg_samples]
 # Aggregate final targets, including merged FASTA
 rule all:
     input:
-        "resources/asg_data/sponge_annotations/.git",
-        "results/blast_results_representative.tsv"
+        # "resources/asg_data/sponge_annotations/.git",
+        # "results/blast_results_selected.tsv",
+        # "results/blast_results_representative.tsv",
+        # "results/representative_hits.faa",
+        # "results/representative_hits_with_query.faa",
+        # "results/blast_results_representative_with_query.tsv",
+        expand("results/semiglobal_id_heatmap_{ref_species}.pdf",
+               ref_species=[species.replace(" ", "_")
+                            for species in config["id_sim_ref_species"]] + [config['query_species']]),
+        # expand("results/plots/semiglobal_id_heatmap_{ref_species}.pdf",
+        #        ref_species=[species.replace(" ", "_") for species in config["id_sim_ref_species"]]),
+        # # Include query-based metrics and heatmap in targets
+        # f"results/semiglobal_id_sim_to_{config['query_species'].replace(' ', '_')}.tsv",
+        # f"results/plots/semiglobal_id_heatmap_{config['query_species'].replace(' ', '_')}.pdf"
 
 # Clone the repository
 rule clone_asg_repo:
@@ -185,14 +197,14 @@ rule diamond_search:
         query = config["query"]
     output:
         raw      = "results/blast_results_raw.tsv"
-    params:
-        evalue    = config["evalue"],
-        matrix    = config["matrix"],
-        min_id    = config["min_id"],
-        min_qcov  = config["min_qcov"],
-        min_scov  = config["min_scov"],
-        fmt6      = config["blast_fields"]
     threads: config["max_threads"]
+    params:
+        fmt6 = config["blast_fields"],
+        evalue = config["evalue"],
+        matrix = config["matrix"],
+        min_id = config["min_id"],
+        min_qcov = config["min_qcov"],
+        min_scov = config["min_scov"]
     shell:
         r"""
         diamond blastp --very-sensitive --db {input.db} \
@@ -207,63 +219,82 @@ rule diamond_search:
             -k0 -p {threads}
         """
 
-
-# Select best hits per gene using pandas
-rule select_best_hits:
+# select one representative transcript per gene
+rule collapse_hits_to_gene_level:
     input:
-        raw            = "results/blast_results_raw.tsv"
+        "results/blast_results_raw.tsv"
     output:
-        selected       = "results/blast_results_selected.tsv",
-        representative = "results/blast_results_representative.tsv"
-    run:
-        # Load results
-        df = pd.read_csv(input.raw, sep='\t', header=None, names=config["blast_fields"].split())
+        "results/blast_results_collapsed_transcripts.tsv"
+    params:
+        mode = "collapse_genes"
+    script:
+        "scripts/process_blast_hits.py"
 
-        # Load species metadata directly from the PEP sample table path
-        species_meta = pd.read_csv(config["sample_table"], sep=",", quotechar='"', escapechar='\\')
-        species_meta = species_meta.set_index('sample_name')
+# Select representative hit per species for each query
+rule select_representative_hits_per_species:
+    input:
+        "results/blast_results_raw.tsv"
+    output:
+        "results/blast_results_representative.tsv"
+    params:
+        mode = "select_representatives"
+    script:
+        "scripts/process_blast_hits.py"
 
-        # Check if the sseqid follows our 4-part naming convention: species.software.gene.transcript
-        parts_count = df['sseqid'].str.count('\.') + 1
-        invalid_ids = df.loc[parts_count != 4, 'sseqid'].unique()
-        if len(invalid_ids) > 0:
-            error_msg = "ERROR: Found sequence IDs that don't follow the required 4-part naming convention:\n"
-            error_msg += "Sequence IDs must be in format: species.annotation.gene.isoform\n"
-            error_msg += f"Examples of problematic IDs: {list(invalid_ids[:3])}\n"
-            error_msg += "Please ensure all input FASTA files follow this convention."
-            raise Exception(error_msg)
 
-        # Split sseqid into fields
-        df[['genome','software','sseqid_gene','sseqid_transcript']] = df['sseqid'].str.split('.', expand=True)
 
-        # Compute length difference
-        df['len_diff'] = (df['length'] - df['qlen']).abs()
+# Extract representative hit sequences to create a FASTA file of representative sequences
+rule extract_representative_hits_sequences:
+    input:
+        rep_table = "results/blast_results_representative.tsv",
+        all_seqs  = "resources/all_samples.faa.gz"
+    output:
+        rep_fasta = "results/representative_hits.faa"
+    shell:
+        r"""
+        # Extract sequence IDs from the representative table
+        cut -f5 {input.rep_table} | tail -n +2 > {output.rep_fasta}.ids
 
-        # Sort and select best per species+gene
-        df_sorted = df.sort_values(
-            by=['qseqid','genome','pident','len_diff','sseqid'],
-            ascending=[True,True,False,True,True]
-        )
+        # Extract sequences from the full FASTA file
+        gunzip -c {input.all_seqs} | \
+        seqkit grep -f {output.rep_fasta}.ids > {output.rep_fasta}
 
-        # Selected results: reduced transcripts diversity
-        df_best = df_sorted.drop_duplicates(subset=['qseqid','genome','sseqid_gene'], keep='first')
-        df_best.to_csv(output.selected, sep='\t', index=False)
+        # Clean up temporary file
+        rm {output.rep_fasta}.ids
+        """
 
-        # Representative: one per sample_id
-        df_rep = df_sorted.drop_duplicates(subset=['qseqid','genome'], keep='first')
+# Add query sequences to representative hits and create entries in the table
+rule add_query_to_representatives:
+    input:
+        rep_fasta = "results/representative_hits.faa",
+        rep_table = "results/blast_results_representative.tsv",
+        query = config["query"]
+    output:
+        combined_fasta = "results/representative_hits_with_query.faa",
+        combined_table = "results/blast_results_representative_with_query.tsv"
+    script:
+        "scripts/add_query_to_representatives.py"
 
-        # Add species and class information from metadata
-        df_rep_meta = df_rep.merge(
-            species_meta[['species', 'class']], 
-            left_on='genome',
-            right_index=True, 
-            how='left'
-        ).rename(columns={
-            'qseqid': 'gene_name',
-            'sseqid': 'transcript_id'
-        })
-        df_rep_meta['len_diff'] = df_rep_meta['slen'] - df_rep_meta['qlen']
-        ordered_columns = (['gene_name', 'genome', 'species', 'class', 'transcript_id', 'len_diff'] +
-                           config["blast_fields"].split()[2:])
 
-        df_rep_meta[ordered_columns].to_csv(output.representative, sep='\t', index=False)
+# Compute semiglobal alignment metrics for each reference species
+rule compute_semiglobal_alignment_metrics:
+    input:
+        rep_fasta  = "results/representative_hits_with_query.faa",
+        rep_table  = "results/blast_results_representative_with_query.tsv"
+    output:
+        "results/semiglobal_id_sim_to_{ref_species}.tsv"
+    script:
+        "scripts/compute_semiglobal_alignment_metrics.py"
+
+
+# Generate heatmaps from semiglobal alignment metrics
+rule plot_semiglobal_identity_heatmap:
+    input:
+        "results/semiglobal_id_sim_to_{ref_species}.tsv"
+    output:
+        "results/semiglobal_id_heatmap_{ref_species}.pdf"
+    conda:
+        "envs/r_environment.yaml"
+    script:
+        "scripts/plot_semiglobal_identity_heatmap.R"
+

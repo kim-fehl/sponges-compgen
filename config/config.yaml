@@ -2,11 +2,17 @@
 pepfile:                  "config/pep_config.yaml"
 sample_table:             "config/species.csv"
 query:                    "config/query.faa"
+query_species:            "Homo sapiens"
+query_class:              "Mammalia"
+
+# ASG-related settings
 asg_annot_repo_url:       "https://github.com/Aquatic-Symbiosis-Genomics-Project/sponge_annotations"
 annot_software_priority:  ["braker", "galba"]  # preference order
 
-# Outputs
-results_dir: results
+# Species from the sponges dataset to use as reference
+id_sim_ref_species:
+#  - Homo sapiens
+  - Halisarca dujardinii
 
 # DIAMOND parameters
 evalue: 1e-10

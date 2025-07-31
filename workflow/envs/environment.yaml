@@ -4,13 +4,13 @@ channels:
   - bioconda
   - defaults
 dependencies:
-  - python=3.9
+  - python>=3.9
   - ncbi-datasets-cli
   - pandas
   - matplotlib
   - seaborn
   - snakemake
-  - biopython
+  - biopython>=1.79  # Ensure at least 1.79 for updated Align module
   - pigz
   - diamond
   - seqkit

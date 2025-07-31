@@ -1,0 +1,13 @@
+name: sponge_r_analysis
+channels:
+  - conda-forge
+  - bioconda
+  - defaults
+  - r
+dependencies:
+  - r-base>=4.0
+  - r-tidyverse
+  - bioconductor-complexheatmap
+  - r-circlize
+  - r-rcolorbrewer
+  - r-viridis
