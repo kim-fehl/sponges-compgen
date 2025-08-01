@@ -18,16 +18,11 @@ def process_blast_hits(input_file, output_file, species_meta_file, blast_fields,
     blast_fields : list
         List of BLAST output field names
     mode : str
-        Filtering mode: 'collapse_genes' or 'select_representatives'
+        Filtering mode: 'collapse_genes', 'select_representatives', or 'count_genes'
     """
     print(f"Processing BLAST hits in {mode} mode")
-
-    # Load results
     df = pd.read_csv(input_file, sep='\t', header=None, names=blast_fields)
-
-    # Load species metadata
-    species_meta = pd.read_csv(species_meta_file, sep=",", quotechar='"', escapechar='\\')
-    species_meta = species_meta.set_index('sample_name')
+    species_meta = pd.read_csv(species_meta_file, sep=",", quotechar='"', escapechar='\\').set_index('sample_name')
 
     # Check if the sseqid follows our 4-part naming convention: species.software.gene.transcript
     parts_count = df['sseqid'].str.count('\\.') + 1
@@ -39,51 +34,48 @@ def process_blast_hits(input_file, output_file, species_meta_file, blast_fields,
         error_msg += "Please ensure all input FASTA files follow this convention."
         raise Exception(error_msg)
 
-    # Split sseqid into fields
     df[['genome','software','sseqid_gene','sseqid_transcript']] = df['sseqid'].str.split('.', expand=True)
-
-    # Compute length difference
     df['len_diff'] = (df['length'] - df['qlen']).abs()
 
-    # Sort by relevant criteria
     df_sorted = df.sort_values(
         by=['qseqid','genome','pident','len_diff','sseqid'],
         ascending=[True,True,False,True,True]
     )
 
-    if mode == 'collapse_genes':
+    if mode == 'collapse_genes' or mode == 'count_genes':
         # Collapse to gene level: keep best transcript per gene
         df_processed = df_sorted.drop_duplicates(subset=['qseqid','genome','sseqid_gene'], keep='first')
-
     elif mode == 'select_representatives':
         # Select representatives: one per species for each query
         df_processed = df_sorted.drop_duplicates(subset=['qseqid','genome'], keep='first')
 
-        # Add species and class information
-        df_processed = df_processed.merge(
-            species_meta[['species', 'class']], 
-            left_on='genome',
-            right_index=True, 
-            how='left'
-        ).rename(columns={
-            'qseqid': 'gene_name',
-            'sseqid': 'transcript_id'
-        })
+    # Add species and class information
+    df_processed = df_processed.merge(
+        species_meta[['species', 'class']],
+        left_on='genome',
+        right_index=True,
+        how='left'
+    ).rename(columns={
+        'qseqid': 'gene_name',
+        'sseqid': 'transcript_id'
+    })
 
-        # Compute length difference for comparison
-        df_processed['len_diff'] = df_processed['slen'] - df_processed['qlen']
+    df_processed['len_diff'] = df_processed['slen'] - df_processed['qlen']
+    meta_cols = ['gene_name', 'genome', 'species', 'class', 'transcript_id', 'len_diff']
+    blast_cols = blast_fields[2:]  # Skip qseqid and sseqid which were renamed
+    df_processed = df_processed[meta_cols + blast_cols]
 
-        # Reorder columns for representative output
-        meta_cols = ['gene_name', 'genome', 'species', 'class', 'transcript_id', 'len_diff']
-        blast_cols = blast_fields[2:] # Skip qseqid and sseqid which were renamed
-        df_processed = df_processed[meta_cols + blast_cols]
+    if mode == 'count_genes':
+        gene_counts = df_processed.groupby(['gene_name', 'species']).size().reset_index(name='gene_count')
+        df_processed = gene_counts.pivot(index='species', columns='gene_name', values='gene_count').fillna(0).astype(int)
 
-    else:
-        raise ValueError(f"Unknown processing mode: {mode}")
+        # Calculate missing count (number of genes with zero count for each species)
+        df_processed['missing_count'] = (df_processed == 0).sum(axis=1)
 
-    # Write to output file
+        # Reset index to make species a regular column
+        df_processed = df_processed.reset_index()
+
     df_processed.to_csv(output_file, sep='\t', index=False)
-    print(f"Processed {len(df)} BLAST hits to {len(df_processed)} {mode} results")
 
 # When run as a script from Snakemake
 if __name__ == "__main__":

@@ -44,6 +44,7 @@ rule all:
         # "results/representative_hits.faa",
         # "results/representative_hits_with_query.faa",
         # "results/blast_results_representative_with_query.tsv",
+        "results/blast_results_gene_counts.tsv",
         expand("results/semiglobal_id_heatmap_{ref_species}.pdf",
                ref_species=[species.replace(" ", "_")
                             for species in config["id_sim_ref_species"]] + [config['query_species']]),
@@ -238,6 +239,17 @@ rule select_representative_hits_per_species:
         "results/blast_results_representative.tsv"
     params:
         mode = "select_representatives"
+    script:
+        "scripts/process_blast_hits.py"
+
+# Generate gene count pivot table showing counts for each gene-species pair
+rule count_genes_per_species:
+    input:
+        "results/blast_results_raw.tsv"
+    output:
+        "results/blast_results_gene_counts.tsv"
+    params:
+        mode = "count_genes"
     script:
         "scripts/process_blast_hits.py"
 
