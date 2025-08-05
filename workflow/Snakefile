@@ -7,6 +7,8 @@
 #   6. Merge all selected .faa into a single file
 
 import os
+from glob import glob
+
 import pandas as pd
 import peppy
 
@@ -17,169 +19,164 @@ print(test)
 # Load the PEP project
 project = peppy.Project(config["pepfile"])
 samples = project.samples
-
-# Choose preferred annotation software for each sample, checking both pre- and post-renamed files
-def select_asg_annotation(asg_samples):
-    selected = {}
-    for s in asg_samples:
-        for sw in config["annot_software_priority"]:
-            faa   = os.path.join("resources/asg_data", s, f"{s}.{sw}.faa")
-            if os.path.exists(faa):
-                selected[s] = sw
-                break
-    return selected
-
 # Use semantic helpers to filter samples by source
 asg_samples = [s for s in samples if s['source'] == 'ASG']
 refseq_samples = [s for s in samples if s['source'] == 'RefSeq']
 local_samples = [s for s in samples if s['source'] == 'local']
-selected_asg_annots = select_asg_annotation([s.sample_name for s in asg_samples])
+
+
+
+
 
 # Aggregate final targets, including merged FASTA
 rule all:
     input:
-        # "resources/asg_data/sponge_annotations/.git",
-        # "results/blast_results_selected.tsv",
-        # "results/blast_results_representative.tsv",
-        # "results/representative_hits.faa",
-        # "results/representative_hits_with_query.faa",
-        # "results/blast_results_representative_with_query.tsv",
+        "logs/all_data_processed.txt",
         "results/blast_results_gene_counts.tsv",
         expand("results/semiglobal_id_heatmap_{ref_species}.pdf",
-               ref_species=[species.replace(" ", "_")
-                            for species in config["id_sim_ref_species"]] + [config['query_species']]),
-        # expand("results/plots/semiglobal_id_heatmap_{ref_species}.pdf",
-        #        ref_species=[species.replace(" ", "_") for species in config["id_sim_ref_species"]]),
-        # # Include query-based metrics and heatmap in targets
-        # f"results/semiglobal_id_sim_to_{config['query_species'].replace(' ', '_')}.tsv",
-        # f"results/plots/semiglobal_id_heatmap_{config['query_species'].replace(' ', '_')}.pdf"
+            ref_species=[species.replace(" ","_")
+                         for species in config["id_sim_ref_species"]] + [config['query_species']]),
+        expand("results/gff/{sample}.representative.gff", sample=[s.sample_name for s in samples])
 
-# Clone the repository
+rule check_if_all_data_processed:
+    input:
+        faa=expand("resources/unified/{sample}/{sample}.faa", sample=[s.sample_name for s in samples]),
+        gff=expand("resources/unified/{sample}/{sample}.gff", sample=[s.sample_name for s in samples]),
+    output:
+        "logs/all_data_processed.txt"
+    shell:
+        "touch {output}"
+
+
 rule clone_asg_repo:
-    output: directory("resources/asg_data/sponge_annotations/.git")
+    output:
+        git_dir = directory("resources/asg_data/sponge_annotations/.git"),
+        data = expand("resources/asg_data/sponge_annotations/results/{sample}/README.md",
+                      sample=[s.sample_name for s in asg_samples])
     shell:
         r"""
-        if [ ! -d "{output}" ]; then
-            git clone {config["asg_annot_repo_url"]} resources/asg_data
-            mv resources/asg_data/sponge_annotations/results/* resources/asg_data/
+        # Remove the target directory if it exists from a failed run. This ensures a clean slate.
+        if [ -d "resources/asg_data/sponge_annotations" ]; then
+            rm -rf "resources/asg_data/sponge_annotations"
         fi
+
+        # Now, we can safely clone the repository
+        git clone {config[asg_annot_repo_url]} resources/asg_data/sponge_annotations
         """
 
-# Process protein FASTA (.aa.xz → .faa)
-rule process_asg_faa:
+
+rule process_asg_files:
     input:
-        aa_xz = "resources/asg_data/{sample}/{software}.aa.xz"
+        "resources/asg_data/sponge_annotations/results/{sample}/README.md" # we know that there will be also software.aa.xz and software.gtf.xz
     output:
-        faa   = "resources/asg_data/{sample}/{sample}.{software}.faa"
-    threads: 1
-    shell:
-        r"""
-        unxz {input.aa_xz}
-        mv {wildcards.software}.aa {output.faa}
-        seqkit replace \
-            -p '^>' \
-            -r '>{wildcards.sample}.{wildcards.software}.' \
-            --out-file {output.faa} {output.faa}
-        """
-
-# Process GTF (decompress and prefix)
-rule process_asg_gtf:
-    input:
-        gtf_xz = "resources/asg_data/{sample}/{software}.gtf.xz"
-    output:
-        gtf    = "resources/asg_data/{sample}/{sample}.{software}.gtf"
-    threads: 1
-    shell:
-        r"""
-        unxz {input.gtf_xz}
-        mv {wildcards.software}.gtf {output.gtf}
-        sed -E \
-            "s/(gene_id|transcript_id) \"([^\"]+)\"/\1 \"{wildcards.sample}.{wildcards.software}.\2\"/g" \
-            {output.gtf} \
-        > {output.gtf}.tmp && mv {output.gtf}.tmp {output.gtf}
-        """
-
-# Compress GTF to .gtf.gz
-rule compress_asg_gtf:
-    input:
-        gtf = "resources/asg_data/{sample}/{sample}.{software}.gtf"
-    output:
-        gtf_gz = "resources/asg_data/{sample}/{sample}.{software}.gtf.gz"
-    threads: 1
-    shell:
-        "pigz -p {threads} -c {input.gtf} > {output.gtf_gz}"
-
-
-rule download_refseq:
-    """
-    Download genome data using NCBI datasets command-line tool
-    """
-    output:
-        fna = "resources/refseq_data/{abbr}__{asm}_genomic.fna",
-        gff = "resources/refseq_data/{abbr}__{asm}_genomic.gff"
+        faa="resources/asg_data/{sample}/{sample}.asg.faa",
+        gff="resources/asg_data/{sample}/{sample}.asg.gff"
     log:
-        os.path.abspath("logs/{abbr}__{asm}.download.log")
+        "logs/{sample}.asg_annotation_processing.log"
+    script:
+        "scripts/process_asg_files.sh"
+
+
+def get_unified_input(wildcards):
+    """Determine input file based on sample source"""
+    sample_name = wildcards.sample
+    ext = wildcards.ext
+
+    # Find the sample in our samples list
+    sample_obj = next((s for s in samples if s.sample_name == sample_name),None)
+    if not sample_obj:
+        raise ValueError(f"Sample {sample_name} not found in sample table")
+
+    if sample_obj.source == 'ASG':
+        return f"resources/asg_data/{sample_name}/{sample_name}.asg.{ext}"
+    elif sample_obj.source == 'RefSeq':
+        return f"resources/refseq_data/{sample_name}/{sample_name}.refseq.{ext}"
+    elif sample_obj.source == 'local':
+        if ext == 'faa':
+            return sample_obj.local_faa
+        else:  # gff
+            return sample_obj.local_gff
+
+    else:
+        raise ValueError(f"Unknown source '{sample_obj.source}' for sample {sample_name}")
+
+
+# Unified symlink rule for all sources
+rule unified_symlink_resource:
+    input:
+        get_unified_input
+    output:
+        "resources/unified/{sample}/{sample}.{ext}"
     shell:
         r"""
-        # Create a temporary directory
-        TMPDIR=$(mktemp -d)
-        cd $TMPDIR
+        mkdir -p $(dirname {output})
+        ln -sf $(realpath {input}) {output}
+        """
 
-        datasets download genome accession {wildcards.asm} \
+# RefSeq rules remain the same
+rule download_refseq_data:
+    """Download genome data using NCBI datasets command-line tool"""
+    output:
+        fna="resources/refseq_data/{sample}/{sample}.refseq.fna",
+        gff="resources/refseq_data/{sample}/{sample}.refseq.gff",
+    params:
+        dir="resources/refseq_data/{sample}",
+        asm=lambda wildcards: next(s.refseq_accession for s in refseq_samples if s.sample_name == wildcards.sample)
+    log:
+        os.path.abspath("logs/{sample}.ncbi_datasets_download.log")
+    shell:
+        r"""
+        mkdir -p {params.dir}
+        datasets download genome accession {params.asm} \
             --include genome,gff3 \
             --no-progressbar \
-            --filename {wildcards.asm}.zip 2> {log}
-
-        unzip -q {wildcards.asm}.zip && rm {wildcards.asm}.zip
-        mv $(find ncbi_dataset -name "*.fna" | head -1) {output.fna}
-        mv $(find ncbi_dataset -name "*.gff" | head -1) {output.gff} 
-        
-        rm -rf $TMPDIR
+            --filename {params.asm}.zip 2> {log}
+        unzip -q {params.asm}.zip -d {params.dir} && rm {params.asm}.zip 
+        mv $(find {params.dir}/ncbi_dataset -name "*.fna" | head -1) {output.fna}
+        mv $(find {params.dir}/ncbi_dataset -name "*.gff" | head -1) {output.gff} 
+        rm -rf {params.dir}/ncbi_dataset
         """
 
-rule process_refseq_faa:
-    """
-    From downloaded .fna + .gff, extract proteins and
-    rename headers to ABBR.refseq.GeneID.X# using AGAT + Perl.
-    """
+rule process_refseq_data:
+    """From downloaded .fna + .gff, extract proteins and rename headers"""
     input:
-        fna="resources/refseq_data/{abbr}__{asm}_genomic.fna",
-        gff="resources/refseq_data/{abbr}__{asm}_genomic.gff"
+        fna="resources/refseq_data/{sample}/{sample}.refseq.fna",
+        gff="resources/refseq_data/{sample}/{sample}.refseq.gff",
     output:
-        agat_faa = temp("resources/refseq_data/{abbr}__{asm}_genomic.tmp.faa"),
-        agat_log = temp("resources/refseq_data/{abbr}__{asm}_genomic.agat.log"),
-        faa           = "resources/refseq_data/{abbr}__{asm}.refseq.faa"
+        faa="resources/refseq_data/{sample}/{sample}.refseq.faa"
+    log:
+        "logs/{sample}.agat_sp_extract_sequences.log"
     params:
-        script = "workflow/scripts/process_refseq_headers.pl"
+        script="workflow/scripts/include_transcript_hierarchy_into_refseq_headers.pl"
     shell:
         r"""
-        # Extract protein sequences to temporary file
-        agat_sp_extract_sequences.pl \\
-          -f {input.fna} \\
-          -g {input.gff} \\
-          --protein \\
-          --keep_parent_attributes \\
-          --output {output.agat_faa} \\
-          &> {output.agat_log}
-
-        # Process headers with Perl
-        perl {params.script} {wildcards.abbr} {output.agat_faa} {output.faa}
+        mkdir -p $(dirname {output.faa})
+        agat_sp_extract_sequences.pl \
+          -f {input.fna} \
+          -g {input.gff} \
+          --protein \
+          --keep_parent_attributes \
+          --output {output.faa}.tmp \
+          &> {log}
+        perl {params.script} {wildcards.sample} {output.faa}.tmp {output.faa} && rm {output.faa}.tmp
         """
 
 
 # Merge all selected .faa into one FASTA and compress it
 rule merge_faa:
     input:
-        asg_faa = [os.path.join("resources/asg_data", s.sample_name, f"{s.sample_name}.{selected_asg_annots[s.sample_name]}.faa")
-                   for s in asg_samples if s.sample_name in selected_asg_annots],
-        refseq_faa = [os.path.join("resources/refseq_data", f"{s.sample_name}__{s.path}.refseq.faa")
-                     for s in refseq_samples],
-        local_faa = [s.path for s in local_samples]
+        rules.check_if_all_data_processed.input.faa
     output:
         "resources/all_samples.faa.gz"
     threads: config["max_threads"]
     shell:
-        "cat {input.asg_faa} {input.refseq_faa} {input.local_faa} | pigz -p {threads} > {output}"
+        r"""
+        inputs=({input})
+        for f in "${{inputs[@]}}"; do
+            cat "$f"
+            printf '\n'
+        done | pigz -p {threads} > {output}
+        """
 
 # Build a DIAMOND database
 rule build_diamond_db:
@@ -189,7 +186,7 @@ rule build_diamond_db:
         "resources/all_samples.dmnd"
     threads: 1
     shell:
-        "gunzip -c {input} | diamond makedb --in - -d {output}"
+        "gunzip -c {input} | diamond makedb --verbose --in - -d {output}"
 
 # Run DIAMOND search with identity and coverage filters
 rule diamond_search:
@@ -254,7 +251,6 @@ rule count_genes_per_species:
         "scripts/process_blast_hits.py"
 
 
-
 # Extract representative hit sequences to create a FASTA file of representative sequences
 rule extract_representative_hits_sequences:
     input:
@@ -309,4 +305,42 @@ rule plot_semiglobal_identity_heatmap:
         "envs/r_environment.yaml"
     script:
         "scripts/plot_semiglobal_identity_heatmap.R"
+
+# Create filtered GFF with introns for representative hits per sample
+rule create_representative_gff_with_introns:
+    input:
+        blast_results="results/blast_results_representative.tsv",
+        gff="resources/unified/{sample}/{sample}.gff"
+    output:
+        gff="results/gff/{sample}.representative.gff"
+    # conda:
+    #     "envs/environment.yaml"
+    log:
+        "logs/gff/{sample}.representative.log"
+    shell:
+        """
+        # Create output directory
+        mkdir -p $(dirname {output.gff})
+
+        # Extract transcript IDs for this sample from BLAST results
+        awk -F'\t' '$2 == "{wildcards.sample}" {{print $5}}' {input.blast_results} > {output.gff}.ids
+
+        # Filter GFF by transcript IDs
+        agat_sp_filter_feature_from_keep_list.pl \
+            --gff {input.gff} \
+            --keep_list {output.gff}.ids \
+            --attribute transcript_id \
+            --output {output.gff}.filtered.gff &> /dev/null
+
+        # Add introns to filtered GFF
+        agat_sp_add_introns.pl \
+            --gff {output.gff}.filtered.gff \
+            --output {output.gff} &> /dev/null
+
+        # Clean up temporary files
+        rm -f {output.gff}.ids \
+              {output.gff}.tmp.gff \
+              {output.gff}.filtered.gff
+        rm -f -- *.agat.log
+        """
 
