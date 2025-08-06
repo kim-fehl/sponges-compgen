@@ -3,3 +3,12 @@
 /resources/
 /logs/
 /.snakemake/
+.idea/_git.iml
+.idea/.gitignore
+.idea/misc.xml
+.idea/modules.xml
+.idea/snakemake-settings.xml
+.idea/vcs.xml
+.idea/inspectionProfiles/profiles_settings.xml
+workflow/scripts/gene_painter/example/
+workflow/Snakefile.draft_parts.sml

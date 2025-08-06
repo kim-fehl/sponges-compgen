@@ -7,15 +7,12 @@
 #   6. Merge all selected .faa into a single file
 
 import os
-from glob import glob
-
-import pandas as pd
+import subprocess, json
 import peppy
+import pandas as pd
 
 configfile: "config/config.yaml"
 
-test = config["query"]
-print(test)
 # Load the PEP project
 project = peppy.Project(config["pepfile"])
 samples = project.samples
@@ -24,8 +21,9 @@ asg_samples = [s for s in samples if s['source'] == 'ASG']
 refseq_samples = [s for s in samples if s['source'] == 'RefSeq']
 local_samples = [s for s in samples if s['source'] == 'local']
 
-
-
+#todo1: change to query.tsv
+rep_df   = pd.read_csv("results/blast_results_representative.tsv", sep="\t")
+GENE_NAMES = rep_df['gene_name'].unique().tolist()
 
 
 # Aggregate final targets, including merged FASTA
@@ -33,10 +31,22 @@ rule all:
     input:
         "logs/all_data_processed.txt",
         "results/blast_results_gene_counts.tsv",
+        # per-gene MSAs (pre-trim and trimmed)
+        expand("results/msa/{gene_name}.muscle5.faa", gene_name=GENE_NAMES),
+        expand("results/msa/{gene_name}.trimmed.faa", gene_name=GENE_NAMES),
+        # GenePainter trees and SVGs
+        expand("results/genepainter/{gene_name}.tree.nwk", gene_name=GENE_NAMES),
+        expand("results/genepainter/{gene_name}.tree.svg", gene_name=GENE_NAMES),
+        # heatmaps
         expand("results/semiglobal_id_heatmap_{ref_species}.pdf",
             ref_species=[species.replace(" ","_")
                          for species in config["id_sim_ref_species"]] + [config['query_species']]),
-        expand("results/gff/{sample}.representative.gff", sample=[s.sample_name for s in samples])
+        # representative GFFs
+        expand("results/gff/{sample}.representative.gff", sample=[s.sample_name for s in samples]),
+        # ensure transcript-level GFF symlink flattening done
+        "results/gff/transcript_level/.symlinks_complete",
+        # sequence-to-species mapping
+        "results/genepainter/mapping.tsv"
 
 rule check_if_all_data_processed:
     input:
@@ -48,7 +58,7 @@ rule check_if_all_data_processed:
         "touch {output}"
 
 
-rule clone_asg_repo:
+rule clone_asg_annotations_repo:
     output:
         git_dir = directory("resources/asg_data/sponge_annotations/.git"),
         data = expand("resources/asg_data/sponge_annotations/results/{sample}/README.md",
@@ -62,6 +72,34 @@ rule clone_asg_repo:
 
         # Now, we can safely clone the repository
         git clone {config[asg_annot_repo_url]} resources/asg_data/sponge_annotations
+        """
+
+rule download_all_asg_genomes:
+    input:
+        expand("resources/asg_data/{sample}/{sample}.asg.fna.gz", sample=[s.sample_name for s in asg_samples])
+
+
+ASG_EXCEPTION_MAP = {
+    "odHalSpea1": "ooOscZora1"
+}
+
+rule download_asg_data:
+    """
+    Download the ASG soft-masked genome from the Sanger ASG hub,
+    streaming via pipe and compressing with pigz.
+    Handles the one exceptional sample name mapping.
+    """
+    output:
+        fna_gz="resources/asg_data/{sample}/{sample}.asg.fna.gz"
+    params:
+        url              = "https://asg_hubs.cog.sanger.ac.uk",
+        sample_fixed     = lambda wc: ASG_EXCEPTION_MAP.get(wc.sample, wc.sample)
+    log:
+        "logs/{sample}.asg_download.log"
+    shell:
+        r"""
+        mkdir -p $(dirname {output.fna_gz})
+        curl -fsSL {params.url}/{params.sample_fixed}/{params.sample_fixed}.fa.masked 2> {log} | pigz -c > {output.fna_gz}
         """
 
 
@@ -225,6 +263,8 @@ rule collapse_hits_to_gene_level:
         "results/blast_results_collapsed_transcripts.tsv"
     params:
         mode = "collapse_genes"
+    conda:
+        "envs/python.yaml"
     script:
         "scripts/process_blast_hits.py"
 
@@ -236,6 +276,8 @@ rule select_representative_hits_per_species:
         "results/blast_results_representative.tsv"
     params:
         mode = "select_representatives"
+    conda:
+        "envs/python.yaml"
     script:
         "scripts/process_blast_hits.py"
 
@@ -247,29 +289,11 @@ rule count_genes_per_species:
         "results/blast_results_gene_counts.tsv"
     params:
         mode = "count_genes"
+    conda:
+        "envs/python.yaml"
     script:
         "scripts/process_blast_hits.py"
 
-
-# Extract representative hit sequences to create a FASTA file of representative sequences
-rule extract_representative_hits_sequences:
-    input:
-        rep_table = "results/blast_results_representative.tsv",
-        all_seqs  = "resources/all_samples.faa.gz"
-    output:
-        rep_fasta = "results/representative_hits.faa"
-    shell:
-        r"""
-        # Extract sequence IDs from the representative table
-        cut -f5 {input.rep_table} | tail -n +2 > {output.rep_fasta}.ids
-
-        # Extract sequences from the full FASTA file
-        gunzip -c {input.all_seqs} | \
-        seqkit grep -f {output.rep_fasta}.ids > {output.rep_fasta}
-
-        # Clean up temporary file
-        rm {output.rep_fasta}.ids
-        """
 
 # Add query sequences to representative hits and create entries in the table
 rule add_query_to_representatives:
@@ -280,6 +304,8 @@ rule add_query_to_representatives:
     output:
         combined_fasta = "results/representative_hits_with_query.faa",
         combined_table = "results/blast_results_representative_with_query.tsv"
+    conda:
+        "envs/python.yaml"
     script:
         "scripts/add_query_to_representatives.py"
 
@@ -291,6 +317,8 @@ rule compute_semiglobal_alignment_metrics:
         rep_table  = "results/blast_results_representative_with_query.tsv"
     output:
         "results/semiglobal_id_sim_to_{ref_species}.tsv"
+    conda:
+        "envs/python.yaml"
     script:
         "scripts/compute_semiglobal_alignment_metrics.py"
 
@@ -338,9 +366,231 @@ rule create_representative_gff_with_introns:
             --output {output.gff} &> /dev/null
 
         # Clean up temporary files
-        rm -f {output.gff}.ids \
+        rm -f  \
               {output.gff}.tmp.gff \
-              {output.gff}.filtered.gff
+              {output.gff}.filtered.gff \
+              {output.gff}.filtered_report.txt
         rm -f -- *.agat.log
         """
 
+
+# 1) Split representative GFF into per-transcript CDS-only GFFs
+rule genepainter__create_per_transcript_gff:
+    """
+    Split the sample-level representative GFF into one CDS-only GFF per transcript,
+    and rename strictly using the supplied map. If a transcript_id is not found in the map, fail.
+    """
+    input:
+        gff="results/gff/{sample}.representative.gff",
+        rename_map="results/genepainter/transcripts_renamed.tsv"
+    output:
+        rawdir=directory("results/gff/transcript_level/{sample}")
+    script:
+        "scripts/split_and_rename_gff.awk.sh"
+#
+# 2) Build per-sample maps using pandas:
+#    - tx2species.json from results/genepainter/transcripts_to_species.txt
+#    - tx2fullid.{sample}.json from results/blast_results_representative_with_query.tsv
+rule genepainter__build_transcript_to_species_mapping_and_renaming_scheme:
+    input:
+        reps="results/blast_results_representative_with_query.tsv"
+    output:
+        species_map="results/genepainter/transcripts_to_species.txt",
+        transcripts_renamed="results/genepainter/transcripts_renamed.tsv"
+    conda:
+        "envs/python.yaml"
+    script:
+        "scripts/build_tx_maps.py"
+
+
+
+rule symlink_all_representative_gffs_for_each_transcript:
+    """
+    Flatten per-sample transcript GFFs into a single directory by symlinking.
+    """
+    input:
+        dirs = expand("results/gff/transcript_level/{sample}", sample=[s.sample_name for s in samples])
+    output:
+        touch("results/gff/transcript_level/.symlinks_complete")
+    shell:
+        r"""
+        outdir=results/gff/transcript_level
+        mkdir -p "$outdir"
+
+        # remove any old symlinks
+        find "$outdir" -maxdepth 1 -type l -name '*.gff' -delete
+
+        # for each sample subdir, link its .gff files with a relative path
+        for d in {input.dirs}; do
+            sample=$(basename "$d")
+            for filepath in "$d"/*.gff; do
+                fname=$(basename "$filepath")
+                ln -sf "$sample/$fname" "$outdir/$fname"
+          done
+        done
+
+        touch {output}
+        """
+
+
+
+
+# Extract representative hit sequences to create a FASTA file of representative sequences
+rule extract_representative_hits_sequences:
+    input:
+        rep_table = "results/blast_results_representative.tsv",
+        all_seqs  = "resources/all_samples.faa.gz"
+    output:
+        rep_fasta = "results/representative_hits.faa"
+    shell:
+        r"""
+        # Extract sequence IDs from the representative table
+        cut -f5 {input.rep_table} | tail -n +2 > {output.rep_fasta}.ids
+
+        # Extract sequences from the full FASTA file
+        gunzip -c {input.all_seqs} | \
+        seqkit grep -f {output.rep_fasta}.ids > {output.rep_fasta}
+
+        # Clean up temporary file
+        rm {output.rep_fasta}.ids
+        """
+
+
+
+# Extract representative hit sequences to create a FASTA file of representative sequences
+rule extract_representative_hits_sequences_by_gene:
+    input:
+        all_seqs = "results/representative_hits_with_query.faa",
+        rep_table = "results/blast_results_representative_with_query.tsv"
+    output:
+        raw_faa   = "results/msa/{gene_name}.raw.faa"
+    shell:
+        r"""
+        # ensure output directory exists
+        mkdir -p $(dirname {output.raw_faa})
+
+        # filter rep_table for this gene_name and print transcript_id (5th column)
+        awk -v gene="{wildcards.gene_name}" 'BEGIN{{FS="\t"}} NR>1 && $1==gene {{print $5}}' \
+          {input.rep_table} > {output.raw_faa}.ids
+
+        # extract those sequences
+        seqkit grep -f {output.raw_faa}.ids {input.all_seqs} > {output.raw_faa}
+
+        # clean up
+        rm {output.raw_faa}.ids
+        """
+
+
+rule make_muscle5_protein_msa:
+    input:
+        fasta="results/msa/{gene_name}.raw.faa"
+    output:
+        alignment="results/msa/{gene_name}.muscle5.faa"
+    log:
+        "logs/msa/{gene_name}.muscle.log"
+    threads: 2
+    conda:
+        "envs/environment.yaml"
+    wrapper:
+        "v3.3.2/bio/muscle"
+
+
+# Rename FASTA headers to species.gene_id.transcript_id
+rule genepainter__rename_fasta_headers:
+    """
+    Rename FASTA headers using a simple 2-col map:
+    results/genepainter/transcripts_renamed.tsv with lines: old_id<TAB>new_id
+    Only IDs present in the map are rewritten; others are passed through unchanged.
+    """
+    input:
+        msa="results/msa/{gene_name}.muscle5.faa",
+        rename_map="results/genepainter/transcripts_renamed.tsv"
+    output:
+        "results/msa/{gene_name}.renamed.faa"
+    shell:
+        r"""
+        set -euo pipefail
+        mkdir -p "$(dirname {output})"
+        # Use awk to map headers exactly by the ID token after '>'
+        awk -v OFS="" -F'\t' '
+          NR==FNR {{ gsub(/\r$/,"",$2); m[$1]=$2; next }}
+          /^>/ {{
+            id=$0; sub(/^>/,"",id); split(id,a,/[[:space:]]+/); key=a[1];
+            if (key in m) {{
+              print ">", m[key]
+            }} else {{
+              print $0
+            }}
+            next
+          }}
+          {{ print $0 }}
+        ' "{input.rename_map}" "{input.msa}" > "{output}"
+        """
+
+# Trim MSAs with trimal using configurable parameters
+rule trim_msa_with_trimal:
+    input:
+        "results/msa/{gene_name}.renamed.faa"
+    output:
+        "results/msa/{gene_name}.trimmed.faa"
+    params:
+        resoverlap=lambda wc: config.get("trimal_resoverlap", 0.95),
+        seqoverlap=lambda wc: config.get("trimal_seqoverlap", 95)
+    conda:
+        "envs/environment.yaml"
+    shell:
+        r"""
+        mkdir -p $(dirname {output})
+        trimal -in {input} -out {output} -resoverlap {params.resoverlap} -seqoverlap {params.seqoverlap}
+        """
+
+rule download_ncbi_taxonomy_dump:
+    output:
+        "resources/taxonomy/taxdump.tar.gz"
+    shell:
+        r"""
+        mkdir -p $(basename {output})
+        wget -O {output} ftp://ftp.ncbi.nih.gov/pub/taxonomy/taxdump.tar.gz
+        """
+
+# Run GenePainter per gene on trimmed MSA using transcript-level GFF directory
+rule genepainter__run:
+    input:
+        msa="results/msa/{gene_name}.trimmed.faa",
+        gff_ready="results/gff/transcript_level/.symlinks_complete",
+        taxonomy_dump="resources/taxonomy/taxdump.tar.gz",
+        tx2species="results/genepainter/transcripts_to_species.txt"
+    output:
+        nwk="results/genepainter/{gene_name}/{gene_name}-tree.phb",
+        svg_normal="results/genepainter/{gene_name}/{gene_name}-normal.svg",
+        svg_reduced="results/genepainter/{gene_name}/{gene_name}-reduced.svg",
+        pdf="results/genepainter/{gene_name}/{gene_name}.introns.pdf",
+        alignment="results/genepainter/{gene_name}/{gene_name}-alignment.fas",
+        std="results/genepainter/{gene_name}/{gene_name}-std.txt"
+    params:
+        outdir="results/genepainter/{gene_name}",
+        # svg_to_pdf_tool=lambda wc: config.get("svg_to_pdf_tool", "rsvg-convert")
+    log:
+        "logs/genepainter/{gene_name}.tree.log"
+    conda:
+        "envs/environment.yaml"
+    shell:
+        r"""
+        set -euo pipefail
+        mkdir -p "{params.outdir}" "$(dirname {log})"
+
+        ruby /home/kim/bin/gene_painter/gene_painter.rb \
+          -i "{input.msa}" \
+          -p "results/gff/transcript_level" \
+          --path-to-output "{params.outdir}/" \
+          --outfile {wildcards.gene_name} \
+          --svg --svg-format both --alignment \
+          --taxonomy "{input.taxonomy_dump}" \
+          --taxonomy-to-fasta "{input.tx2species}" \
+          --tree --no-grep \
+          &> {log}
+
+        rsvg-convert -f pdf --page-width=11.7in --page-height=8.3in --width=9.7in --keep-aspect-ratio --top=1in --left=1in \
+                     -o {output.pdf} {output.svg_normal} {output.svg_reduced}
+
+        """

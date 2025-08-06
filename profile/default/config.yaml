@@ -1,0 +1,8 @@
+# Enable Conda environments
+use-conda: true
+
+# Where to install Conda envs
+conda-prefix: /home/kim/bin/mambaforge/envs
+
+# Re-run any incomplete jobs
+rerun-incomplete: true

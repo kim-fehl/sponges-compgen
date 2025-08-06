@@ -1,21 +1,18 @@
-name: sponge_analysis
+# Split environments recommended to avoid noisy activation hooks breaking Snakemake Python detection.
+# Keep this 'bio' env for shell tools only. Use a separate minimal Python env for Python scripts.
+name: sponge_bio
 channels:
   - conda-forge
   - bioconda
   - defaults
 dependencies:
-  - python>=3.9
   - ncbi-datasets-cli
-  - pandas
-  - matplotlib
-  - seaborn
-  - snakemake
-  - biopython>=1.79  # Ensure at least 1.79 for updated Align module
   - pigz
   - diamond
   - seqkit
   - agat
   - perl
-  - pip
-  - pip:
-    - openpyxl
+  - jq
+  - ruby
+  - trimal
+  - librsvg
