@@ -286,64 +286,102 @@ def tree_layout(tree):
     lines.sort()  # Order by x inplace
     return nodes, lines
 
-
-def render_svg(tree, fontsize=12, spacing=2, textwidth=100, 
+def render_svg(tree, fontsize=10, spacing=2, textwidth=100,
                maxwidth=sys.maxsize, minstep=1):
     nodes, lines = tree_layout(tree)
     minvalue = min(n[2] for n in nodes if n[2] > 0)
-    sx, sy = (float(minstep) / minvalue, fontsize + spacing)
-    image_width = max(x + w for x, y, w, text, isleaf in nodes) * sx + textwidth + 1 # +1: avoid text cutting of at edge
-    image_height = sum(1 for node in nodes if node[4]) * sy + 1 # +1: avoid text cutting of at edge
-    
+    sx, sy = (float(minstep) / minvalue, (fontsize + spacing)*1.2)
+
+    # width/height of main tree
+    image_width  = max(x + w for x, y, w, text, isleaf in nodes) * sx + textwidth + 1 + 20
+    base_height  = sum(1 for node in nodes if node[4]) * sy + 1
+
+    # legend area
+    smallfont     = int(fontsize * 0.9)
+    legend_lines  = 4
+    legend_pad    = sy * 0.6
+    legend_height = legend_lines * (fontsize * 0.9) + legend_pad * 2
+
     if image_width > maxwidth:
         sx = sx * (maxwidth - textwidth) / image_width
+    image_height = base_height + legend_height
 
-    svg = ['<svg xmlns="http://www.w3.org/2000/svg"'
-           ' xmlns:xlink="http://www.w3.org/1999/xlink"'
-           ' width="%d" height="%d">'
-           '<g  transform="translate(.5,.5)">' % (image_width, image_height)]
+    svg = ['<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"'
+           f' width="{int(image_width)}" height="{int(image_height)}">'
+           '<g transform="translate(.5,.5)">']
 
     def node(name, *a, **kwa):
-        attr = ' '.join('%s="%s"' % (k.strip('_').replace('_','-'), int(v) if isinstance(v, (int, float)) else v) for (k, v) in kwa.items())
+        attr = ' '.join('%s="%s"' % (k.strip('_').replace('_','-'),
+                                     int(v) if isinstance(v,(int,float)) else v)
+                        for (k, v) in kwa.items())
         if a:
-            svg.append('<%s %s>' % (name, attr))
-            svg.extend(a)
-            svg.append('</%s>' % name)
+            svg.append(f'<{name} {attr}>'); svg.extend(a); svg.append(f'</{name}>')
         else:
-            svg.append('<%s %s/>' % (name, attr))
-    
-    smallfont = int(fontsize* 0.85)
-    
-    linestyle = "stroke:rgb(0,0,0);stroke-width:1"
-    leaflabel = "font-size: %dpx"%fontsize
-    branchlabel = "font-size: %dpx"%smallfont
-    
+            svg.append(f'<{name} {attr}/>')
+
+    # styles
+    linestyle    = "stroke:rgb(0,0,0);stroke-width:1"
+    italiclabel  = f"font-family:sans-serif;font-size:{int(fontsize)}px;font-style:italic"
+    branchlabel  = f"font-family:sans-serif;font-size:{smallfont}px;font-style:italic"
+
+    def map_branch_color(c):
+        if not c: return "black"
+        c = c.strip().lower()
+        return "dodgerblue" if c == "green" else c
+
+    # draw edges
     for x, y, h in lines:
         node('line', x1=x*sx, y1=y*sy, x2=x*sx, y2=(y+h)*sy, style=linestyle)
     for x, y, w, text, isleaf in nodes:
         node('line', x1=x*sx, y1=y*sy, x2=(x+w)*sx, y2=y*sy, style=linestyle)
         node('circle', cx=(x+w)*sx, cy=y*sy, r=2, fill="black")
-        if not text: continue
+        if not text:
+            continue
+
+        # branch gains/losses
         m = re.match(r'(.*)_([0-9\-]+)([^_]+)?_([0-9\-]+)([^_]+)?$', text)
-        cl = 'taxon'
         if m:
             text, v1, c1, v2, c2 = m.groups()
-            c1 = c1 or 'black'
-            c2 = c2 or 'black'
-            node('text', v2, x=(x+w)*sx-3, y=y*sy+smallfont-1, text_anchor="end", style=branchlabel, fill=c2)
-            node('text', v1, x=(x+w)*sx-3-len(v2)*smallfont, y=y*sy+smallfont-1, text_anchor="end", style=branchlabel, fill=c1)
-            if c1 == 'green' and v1 != '0':
-                cl = cl+' taxon-intron-gain'
-            else:
-                cl = 'taxon'   
+            c1 = map_branch_color(c1)
+            c2 = map_branch_color(c2)
+            node('text', v2, x=(x+w)*sx-3, y=y*sy+smallfont,
+                 text_anchor="end", style=branchlabel, fill=c2)
+            node('text', v1, x=(x+w)*sx-3-len(v2)*smallfont*0.95, y=y*sy+smallfont,
+                 text_anchor="end", style=branchlabel, fill=c1)
+
+        # label rewrite: last two hashtags as (g/i)
+        def rewrite_label(s):
+            t = s.replace('.', ' ')
+            nums = re.findall(r'#(\d+)', t)
+            if len(nums) >= 2:
+                g, i = nums[-2], nums[-1]
+                base = re.sub(r'\s+#\d+.*$', '', t)
+                return f"{base} ({g}/{i})"
+            return t
+
+        display_text = rewrite_label(text)
+
         if isleaf:
-            node('text', text.replace('.', ' '), x=(x+w)*sx + 4, y=y*sy+fontsize/3, style=leaflabel, _class=cl)
-        elif text:
-            node('text', text, x=(x+w)*sx-3, y=y*sy-3,
-                     text_anchor="end", style=branchlabel, _class=cl)
+            node('text', display_text, x=(x+w)*sx + 4, y=y*sy+fontsize/3,
+                 style=italiclabel, _class='taxon')
+        else:
+            node('text', display_text, x=(x+w)*sx-3, y=y*sy-3,
+                 text_anchor="end", style=branchlabel, _class='taxon')
+
+
+    # ----- Legend -----
+    legend_x_left  = 10
+    legend_x_right = 100
+    legend_y0 = base_height + legend_pad + smallfont + 20
+
+
+    node('text', "taxon ( number of genes / number of distinct intron positions )", x=legend_x_left, y=legend_y0, style=branchlabel)
+    node('text', "intron gains", x=legend_x_left,  y=legend_y0+18, style=branchlabel, fill="dodgerblue")
+    node('text', "intron losses", x=legend_x_left+75,  y=legend_y0+18, style=branchlabel, fill="red")
 
     svg.append('</g></svg>')
     return '\n'.join(svg)
+
 
 
 if __name__ == '__main__':

@@ -16,3 +16,4 @@ dependencies:
   - ruby
   - trimal
   - librsvg
+  - muscle

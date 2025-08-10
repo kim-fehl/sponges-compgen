@@ -259,10 +259,10 @@ class Svg
 			total_height: Svg.total_height, 
 			total_width: 1000.0,
 			# in this set, where size is fixed, operating with fixed numbers is fine
-			distance_genename_to_gene: 125.0, # needed for 20 chars in monospace font 
+			distance_genename_to_gene: 125.0/20*40/10*8, # needed for -20- 35 chars in monospace font 
 			x_pos_genename: 0.0, # where to start the gene names
 			height_per_gene: 10,
-			font_size: 10,
+			font_size: 8,
 			scalebar_width: 62.5
 		}
 	end

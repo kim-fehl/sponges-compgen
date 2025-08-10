@@ -8,3 +8,5 @@ dependencies:
   - pandas
   - biopython>=1.79
   - snakemake
+  - flashtext
+  - muscle

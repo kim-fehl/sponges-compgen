@@ -12,7 +12,7 @@ class GeneAlignment
 		@consensus_val
 	end
 	def self.max_length_gene_name
-		return 20
+		return 40
 	end
 	def self.max_introns_for_long_reduced_output
 		return 50
