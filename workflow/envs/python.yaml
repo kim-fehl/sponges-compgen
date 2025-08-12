@@ -10,3 +10,4 @@ dependencies:
   - snakemake
   - flashtext
   - muscle
+  - matplotlib

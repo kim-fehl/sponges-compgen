@@ -11,4 +11,5 @@
 .idea/vcs.xml
 .idea/inspectionProfiles/profiles_settings.xml
 workflow/scripts/gene_painter/example/
-workflow/Snakefile.draft_parts.sml
+workflow/drafts/Snakefile.draft_parts.sml
+/workflow/drafts/

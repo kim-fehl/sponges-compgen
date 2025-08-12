@@ -361,44 +361,6 @@ rule plot_semiglobal_identity_heatmap:
     script:
         "scripts/plot_semiglobal_identity_heatmap.R"
 
-# # Create filtered GFF with introns for representative hits per sample
-# rule create_representative_gff_with_introns:
-#     input:
-#         blast_results="results/{geneset}/blast_results_representative.tsv",
-#         gff="resources/unified/{sample}/{sample}.gff"
-#     output:
-#         ids=temp("results/{geneset}/gff/{sample}.representative.ids"),
-#         filtered=temp("results/{geneset}/gff/{sample}.filtered.gff"),
-#         filtered_report=temp("results/{geneset}/gff/{sample}.filtered_report.txt"),
-#         gff="results/{geneset}/gff/{sample}.representative.gff"
-#     log:
-#         main="logs/{geneset}/gff/{sample}.representative.log"
-#     params:
-#         filtered_log="results/{geneset}/gff/{sample}.filtered.log",
-#         introns_log="results/{geneset}/gff/{sample}.introns.log"
-
-#     shell:
-#         """
-#         # Create output directory
-#         mkdir -p $(dirname {output.gff})
-
-#         # Extract transcript IDs for this sample from BLAST results
-#         awk -F'\t' '$2 == "{wildcards.sample}" {{print $5}}' {input.blast_results} > {output.ids}
-
-#         # Filter GFF by transcript IDs
-#         agat_sp_filter_feature_from_keep_list.pl \
-#             --gff {input.gff} \
-#             --keep_list {output.ids} \
-#             --attribute transcript_id \
-#             --output {output.filtered} &> /dev/null
-
-#         # Add introns to filtered GFF
-#         agat_sp_add_introns.pl \
-#             --gff {output.filtered} \
-#             --output {output.gff} &> /dev/null
-
-#         cat {params.filtered_log} {output.filtered_report} {params.introns_log} > {log.main}
-#         """
 
 rule create_representative_gff_with_introns:
     """
@@ -506,17 +468,31 @@ rule genepainter__create_per_transcript_gff:
 # 2) Build per-sample maps using pandas:
 #    - tx2species.json from results/{geneset}/introns/transcripts_to_species.txt
 #    - tx2fullid.{sample}.json from results/{geneset}/blast_results_representative_with_query.tsv
-rule genepainter__build_transcript_to_species_mapping_and_renaming_scheme:
+rule genepainter__build_transcript_species_mappings:
     input:
-        reps="results/{geneset}/blast_results_representative_with_query.tsv"
+        reps="results/{geneset}/blast_results_representative.tsv"
     output:
         species_map="results/{geneset}/introns/transcripts_to_species.txt",
         transcripts_renamed="results/{geneset}/introns/transcripts_renamed.tsv"
     conda:
         "envs/python.yaml"
     script:
-        "scripts/build_tx_maps.py"
+        "scripts/genepainter__build_transcript_species_mappings.py"
 
+
+rule genepainter__rename_fasta_headers:
+    """
+    Rename FASTA headers using a simple 2-col map:
+    results/{geneset}/introns/transcripts_renamed.tsv with lines: old_id<TAB>new_id
+    Only IDs present in the map are rewritten; others are passed through unchanged.
+    """
+    input:
+        fasta="results/{geneset}/msa/{gene_name}.muscle5.faa",
+        rename_map="results/{geneset}/introns/transcripts_renamed.tsv"
+    output:
+        "results/{geneset}/msa/{gene_name}.renamed.faa"
+    script:
+        "scripts/add_species_to_fasta_headers.sh"
 
 
 rule symlink_all_representative_gffs_for_each_transcript:
@@ -582,8 +558,8 @@ rule extract_representative_hits_sequences:
 # Extract representative hit sequences to create a FASTA file of representative sequences
 rule extract_representative_hits_sequences_by_gene:
     input:
-        all_seqs = "results/{geneset}/representative_hits_with_query.faa",
-        rep_table = "results/{geneset}/blast_results_representative_with_query.tsv"
+        all_seqs = "results/{geneset}/representative_hits.faa",
+        rep_table = "results/{geneset}/blast_results_representative.tsv"
     output:
         raw_faa   = "results/{geneset}/msa/{gene_name}.raw.faa"
     shell:
@@ -617,37 +593,50 @@ rule make_muscle5_protein_msa:
         "v3.3.2/bio/muscle"
 
 
-# Rename FASTA headers to species.gene_id.transcript_id
-rule genepainter__rename_fasta_headers:
+# # Rename FASTA headers to species.gene_id.transcript_id
+# rule genepainter__rename_fasta_headers:
+#     """
+#     Rename FASTA headers using a simple 2-col map:
+#     results/{geneset}/introns/transcripts_renamed.tsv with lines: old_id<TAB>new_id
+#     Only IDs present in the map are rewritten; others are passed through unchanged.
+#     """
+#     input:
+#         msa="results/{geneset}/msa/{gene_name}.muscle5.faa",
+#         rename_map="results/{geneset}/introns/transcripts_renamed.tsv"
+#     output:
+#         "results/{geneset}/msa/{gene_name}.renamed.faa"
+#     shell:
+#         r"""
+#         awk -v OFS="" -F'\t' '
+#           NR==FNR {{ gsub(/\r$/,"",$2); m[$1]=$2; next }}
+#           /^>/ {{
+#             id=$0; sub(/^>/,"",id); split(id,a,/[[:space:]]+/); key=a[1];
+#             if (key in m) {{
+#               print ">", m[key]
+#             }} else {{
+#               print $0
+#             }}
+#             next
+#           }}
+#           {{ print $0 }}
+#         ' "{input.rename_map}" "{input.msa}" > "{output}"
+#         """
+
+
+rule add_species_to_representative_fasta:
     """
     Rename FASTA headers using a simple 2-col map:
-    results/{geneset}/introns/transcripts_renamed.tsv with lines: old_id<TAB>new_id
+    results/{geneset}/introns/transcripts_renamed.tsv with lines: old_id<TAB>new_id.
     Only IDs present in the map are rewritten; others are passed through unchanged.
     """
     input:
-        msa="results/{geneset}/msa/{gene_name}.muscle5.faa",
+        fasta="results/{geneset}/representative_hits.faa",
         rename_map="results/{geneset}/introns/transcripts_renamed.tsv"
     output:
-        "results/{geneset}/msa/{gene_name}.renamed.faa"
-    shell:
-        r"""
-        set -euo pipefail
-        mkdir -p "$(dirname {output})"
-        # Use awk to map headers exactly by the ID token after '>'
-        awk -v OFS="" -F'\t' '
-          NR==FNR {{ gsub(/\r$/,"",$2); m[$1]=$2; next }}
-          /^>/ {{
-            id=$0; sub(/^>/,"",id); split(id,a,/[[:space:]]+/); key=a[1];
-            if (key in m) {{
-              print ">", m[key]
-            }} else {{
-              print $0
-            }}
-            next
-          }}
-          {{ print $0 }}
-        ' "{input.rename_map}" "{input.msa}" > "{output}"
-        """
+        "results/{geneset}/representative_hits.renamed.faa"
+    script:
+        "scripts/add_species_to_fasta_headers.sh"
+
 
 # Trim MSAs with trimal using configurable parameters
 rule trim_msa_with_trimal:
@@ -680,16 +669,16 @@ rule extract_taxonomy:
         species_csv="config/species.csv",
         taxonomy_dump="resources/taxonomy/taxdump.tar.gz"
     output:
-        taxonomy="results/{geneset}/taxonomy.txt"
+        taxonomy="results/{geneset}/taxonomy/taxonomy_lineages.txt"
     script:
-        "scripts/extract_taxonomy.py"
+        "scripts/taxonomy__get_lineages_from_taxdump.py"
         
 
 # Run GenePainter per gene on trimmed MSA using transcript-level GFF directory
 rule genepainter__run:
     input:
         msa="results/{geneset}/msa/{gene_name}.trimmed.faa",
-        taxonomy="results/{geneset}/taxonomy.txt",
+        taxonomy="results/{geneset}/taxonomy/taxonomy_lineages.txt",
         tx2species="results/{geneset}/introns/transcripts_to_species.txt",
         gff_ready=expand("results/{geneset}/gff/transcript_level/.{sample}.symlinks_complete", 
                           sample=[s.sample_name for s in samples],
@@ -730,37 +719,168 @@ rule genepainter__run:
 
         """
 
+rule genepainter_to_tsv:
+    input:
+        fasta="results/{geneset}/introns/{gene_name}/{gene_name}-alignment.fas"
+    output:
+        tsv="results/{geneset}/introns/{gene_name}/{gene_name}-alignment.introns.tsv"
+    script:
+        "scripts/genepainter__get_intron_positions_table.py"
 
+
+rule filter_query_species_fasta:
+    """
+    Extract only sequences belonging to the configured query_species
+    from the representative_hits.renamed.faa file.
+    """
+    input:
+        "results/{geneset}/representative_hits.renamed.faa"
+    output:
+        "results/{geneset}/representative_hits_in_query_species.faa"
+    params:
+        species=config["query_species"]
+    shell:
+        r"""
+        awk -v sp="{params.species}" '
+          BEGIN {{ gsub(/ /,"_",sp) }}
+          /^>/ {{ keep = ($0 ~ ("^>" sp)) }}
+          keep {{ print }}
+        ' "{input}" > "{output}"
+        """
+
+
+rule cdd__search_query:
+    """
+    Send filtered query_species FASTA to NCBI CDD search API and save the TSV feature table.
+    """
+    input:
+        "results/{geneset}/representative_hits_in_query_species.faa"
+    output:
+        "results/{geneset}/cdd_results.{cdd_output_mode}.tsv"
+    params:
+        cdd_output_mode = lambda wc: wc.cdd_output_mode
+    script:
+        "scripts/cdd__search_query.py"
+
+# Assumes GENE_NAMES is defined in your Snakefile (list of gene_name strings)
+
+rule cdd__collect_results:
+    """
+    Join CDD feats & hits on source domain = PSSM-ID and add a compact domain_annot column.
+    No coordinate remapping (ESPript uses first displayed sequence).
+    """
+    input:
+        feats = "results/{geneset}/cdd_results.feats.tsv",
+        hits  = "results/{geneset}/cdd_results.hits.tsv"
+    output:
+        "results/{geneset}/cdd_results_joined.tsv"
+    script:
+        "scripts/cdd__collect_results.py"
+
+
+
+
+# rule espript__prepare_input:
+#     input:
+#         "results/{geneset}/introns/{gene_name}/{gene_name}-alignment.fas"
+#     output:
+#         aln   = temp("results/{geneset}/introns/{gene_name}/{gene_name}.alignment_intron_phases.aln"),
+#         inp   = temp("results/{geneset}/introns/{gene_name}/{gene_name}.alignment_intron_phases.inp")
+#     params:
+#         out_prefix = "results/{geneset}/introns/{gene_name}/{gene_name}.alignment_intron_phases"
+#     conda:
+#         "envs/python.yaml"
+#     script:
+#         "scripts/espript__prepare_input.py"
+
+# Snakefile
 rule espript__prepare_input:
     input:
-        "results/{geneset}/introns/{gene_name}/{gene_name}-alignment.fas"
+        aln="results/{geneset}/introns/{gene_name}/{gene_name}-alignment.fas",
+        introns="results/{geneset}/introns/{gene_name}/{gene_name}-alignment.introns.tsv",
+        cdd="results/{geneset}/cdd_results_joined.tsv"   # NEW
     output:
-        aln   = temp("results/{geneset}/introns/{gene_name}/{gene_name}.alignment_intron_phases.aln"),
-        inp   = temp("results/{geneset}/introns/{gene_name}/{gene_name}.alignment_intron_phases.inp")
+        aln="results/{geneset}/introns/{gene_name}/{gene_name}-alignment.grouped.aln",
+        inp="results/{geneset}/introns/{gene_name}/{gene_name}-alignment.grouped.inp",
+        legend="results/{geneset}/introns/{gene_name}/{gene_name}-alignment.grouped.legend.tsv"
     params:
-        out_prefix = "results/{geneset}/introns/{gene_name}/{gene_name}.alignment_intron_phases"
-    conda:
-        "envs/python.yaml"
+        wrap=500,
+        query_class=config["query_class"],
+        colors="config/espript_colors.tsv"
     script:
-        "scripts/generate_espript_config_from_genepainter_output.py"
+        "scripts/espript__prepare_input.py"
+
+
 
 
 rule espript__run:
     input:
-        aln = "results/{geneset}/introns/{gene_name}/{gene_name}.alignment_intron_phases.aln",
-        inp = "results/{geneset}/introns/{gene_name}/{gene_name}.alignment_intron_phases.inp"
+        aln="results/{geneset}/introns/{gene_name}/{gene_name}-alignment.grouped.aln",
+        inp="results/{geneset}/introns/{gene_name}/{gene_name}-alignment.grouped.inp",
     output:
-        ps  = "results/{geneset}/introns/{gene_name}/{gene_name}.alignment_intron_phases.ps",
-        pdf = "results/{geneset}/introns/{gene_name}/{gene_name}.alignment_intron_phases.pdf"
+        ps  = "results/{geneset}/introns/{gene_name}/{gene_name}-alignment.grouped.ps"
     params:
-        espript_path = config["espript_path"]
-    # log:
-    #     "logs/{geneset}/{gene_name}.espript.log"
+        espript_path = config["espript_path"],
+        colors="config/espript_colors.tsv"
+    log:
+        "logs/{geneset}/{gene_name}.espript.log"
     shell:
         r"""
-        set -euo pipefail
-        cd "$(dirname {input.inp})"
+        LOG=$(realpath {log})
         ulimit -s unlimited
-        {params.espript_path} < "$(basename {input.inp})" # > {log} 2>&1
-        ps2pdf "$(basename {output.ps})" "$(basename {output.pdf})"
+        cd "$(dirname {input.inp})" \
+           && {params.espript_path} < "$(basename {input.inp})" > "$LOG" 2>&1
         """
+
+rule espript__add_legend_to_alignment:
+    input:
+        ps="results/{geneset}/introns/{gene_name}/{gene_name}-alignment.grouped.ps",
+        legend="results/{geneset}/introns/{gene_name}/{gene_name}-alignment.grouped.legend.tsv"
+    output:
+        ps="results/{geneset}/introns/{gene_name}/{gene_name}-alignment.grouped.legend.ps"
+    params:
+        x_left=208,     # left margin of names in your ESPript
+        y_gap=24,        # gap below the last sequence name
+        colors="config/espript_colors.tsv"
+    script:
+        "scripts/espript__add_legend_to_alignment.py"
+
+rule espript__convert_to_pdf:
+    input:
+        ps = "results/{geneset}/introns/{gene_name}/{gene_name}-alignment.grouped.legend.ps"
+    output:
+        pdf = "results/{geneset}/introns/{gene_name}/{gene_name}.alignment_intron_phases.pdf"
+    shell:
+        r"""
+        ps2pdf {input} {output}
+        """
+
+
+rule taxonomy__build_cladogram:
+    input:
+        lineages="results/{geneset}/taxonomy/taxonomy_lineages.txt"   # one lineage per line, ';'-separated
+    output:
+        newick="results/{geneset}/taxonomy/cladogram.nwk",
+        nodes="results/{geneset}/taxonomy/nodes.tsv"
+    conda:
+        "envs/python.yaml"
+    threads: 1
+    script:
+        "scripts/taxonomy__build_cladogram.py"
+
+
+rule taxonomy__render_by_class:
+    input:
+        nwk="results/{geneset}/taxonomy/cladogram.nwk",         # or opentree.nwk
+        samples=config["sample_table"]                 # e.g., config/species.csv
+    output:
+        pdf="results/{geneset}/taxonomy/cladogram.pdf",
+        legend="results/{geneset}/taxonomy/class_colors.tsv"
+    conda:
+        "envs/python.yaml"                    # same env as before (pandas, biopython, matplotlib)
+    threads: 1
+    script:
+        "scripts/taxonomy__render_tree_by_class.py"
+
+
+
