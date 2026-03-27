@@ -840,7 +840,7 @@ rule espript__add_legend_to_alignment:
     output:
         ps="results/{geneset}/introns/{gene_name}/{gene_name}-alignment.grouped.legend.ps"
     params:
-        x_left=208,     # left margin of names in your ESPript
+        x_left=248,     # left margin of names in your ESPript
         y_gap=24,        # gap below the last sequence name
         colors="config/espript_colors.tsv"
     script:
@@ -882,5 +882,4 @@ rule taxonomy__render_by_class:
     threads: 1
     script:
         "scripts/taxonomy__render_tree_by_class.py"
-
 
