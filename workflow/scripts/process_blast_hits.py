@@ -3,7 +3,7 @@
 from snakemake.script import Snakemake
 import pandas as pd
 
-def process_blast_hits(input_file, output_file, species_meta_file, blast_fields, mode):
+def process_blast_hits(input_file, output_file, species_meta_file, blast_fields, mode, max_gene_results=1):
     """
     Process BLAST hits with different filtering modes
 
@@ -19,6 +19,8 @@ def process_blast_hits(input_file, output_file, species_meta_file, blast_fields,
         List of BLAST output field names
     mode : str
         Filtering mode: 'collapse_genes', 'select_representatives', or 'count_genes'
+    max_gene_results : int
+        Max number of genes to keep per species for each query when selecting representatives
     """
     print(f"Processing BLAST hits in {mode} mode")
     df = pd.read_csv(input_file, sep='\t', header=None, names=blast_fields)
@@ -46,8 +48,11 @@ def process_blast_hits(input_file, output_file, species_meta_file, blast_fields,
         # Collapse to gene level: keep best transcript per gene
         df_processed = df_sorted.drop_duplicates(subset=['qseqid','genome','sseqid_gene'], keep='first')
     elif mode == 'select_representatives':
-        # Select representatives: one per species for each query
-        df_processed = df_sorted.drop_duplicates(subset=['qseqid','genome'], keep='first')
+        # Select representatives: up to N genes per species for each query
+        # First collapse to gene level (best transcript per gene), then take top N per (qseqid, genome)
+        df_gene_best = df_sorted.drop_duplicates(subset=['qseqid','genome','sseqid_gene'], keep='first')
+        n = 1 if pd.isna(max_gene_results) else int(max(1, int(max_gene_results)))
+        df_processed = df_gene_best.groupby(['qseqid', 'genome'], as_index=False, sort=False).head(n)
 
     # Add species and class information
     df_processed = df_processed.merge(
@@ -86,5 +91,6 @@ if __name__ == "__main__":
         output_file=snakemake.output[0],
         species_meta_file=snakemake.config["sample_table"],
         blast_fields=snakemake.config["blast_fields"].split(),
-        mode=snakemake.params.mode
+        mode=snakemake.params.mode,
+        max_gene_results=snakemake.config.get("max_gene_results", 1)
     )

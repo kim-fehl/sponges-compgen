@@ -24,6 +24,7 @@ min_scov: 50          # minimum subject coverage (%)
 min_id: 20            # minimum percent identity (%)
 blast_fields: "qseqid sseqid qcovhsp pident ppos length qlen slen qstart qend sstart send mismatch gapopen evalue bitscore"
 max_threads: 8        # threads for parallel steps
+max_gene_results: 8
 
 # software paths
 gene_painter_path: workflow/scripts/gene_painter
