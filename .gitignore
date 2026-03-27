@@ -11,6 +11,6 @@
 .idea/snakemake-settings.xml
 .idea/vcs.xml
 .idea/inspectionProfiles/profiles_settings.xml
-workflow/scripts/gene_painter/example/
-workflow/drafts/Snakefile.draft_parts.sml
-/workflow/drafts/
+snakemake/workflow/scripts/gene_painter/example/
+snakemake/workflow/drafts/Snakefile.draft_parts.sml
+/snakemake/workflow/drafts/

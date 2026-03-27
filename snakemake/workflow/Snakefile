@@ -11,7 +11,7 @@ import subprocess, json
 import peppy
 import pandas as pd
 
-configfile: "config/config.yaml"
+configfile: "../config/config.yaml"
 
 # Load the PEP project
 project = peppy.Project(config["pepfile"])
@@ -667,7 +667,7 @@ rule download_ncbi_taxonomy_dump:
 
 rule extract_taxonomy:
     input:
-        species_csv="config/species.csv",
+        species_csv="snakemake/config/species.csv",
         taxonomy_dump="resources/taxonomy/taxdump.tar.gz"
     output:
         taxonomy="results/{geneset}/taxonomy/taxonomy_lineages.txt"
@@ -807,7 +807,7 @@ rule espript__prepare_input:
     params:
         wrap=500,
         query_class=config["query_class"],
-        colors="config/espript_colors.tsv"
+        colors="snakemake/config/espript_colors.tsv"
     script:
         "scripts/espript__prepare_input.py"
 
@@ -822,7 +822,7 @@ rule espript__run:
         ps  = "results/{geneset}/introns/{gene_name}/{gene_name}-alignment.grouped.ps"
     params:
         espript_path = config["espript_path"],
-        colors="config/espript_colors.tsv"
+        colors="snakemake/config/espript_colors.tsv"
     log:
         "logs/{geneset}/{gene_name}.espript.log"
     shell:
@@ -842,7 +842,7 @@ rule espript__add_legend_to_alignment:
     params:
         x_left=248,     # left margin of names in your ESPript
         y_gap=24,        # gap below the last sequence name
-        colors="config/espript_colors.tsv"
+        colors="snakemake/config/espript_colors.tsv"
     script:
         "scripts/espript__add_legend_to_alignment.py"
 
@@ -873,7 +873,7 @@ rule taxonomy__build_cladogram:
 rule taxonomy__render_by_class:
     input:
         nwk="results/{geneset}/taxonomy/cladogram.nwk",         # or opentree.nwk
-        samples=config["sample_table"]                 # e.g., config/species.csv
+        samples=config["sample_table"]                 # e.g., snakemake/config/species.csv
     output:
         pdf="results/{geneset}/taxonomy/cladogram.pdf",
         legend="results/{geneset}/taxonomy/class_colors.tsv"
@@ -882,4 +882,3 @@ rule taxonomy__render_by_class:
     threads: 1
     script:
         "scripts/taxonomy__render_tree_by_class.py"
-
