@@ -1,11 +1,11 @@
 # Inputs
 geneset:                  "ups"
-pepfile:                  "snakemake/config/pep_config.yaml"
-sample_table:             "snakemake/config/species.csv"
-query:                    "snakemake/config/query.faa"
+pepfile:                  "config/pep_config.yaml"
+sample_table:             "config/species.csv"
+query:                    "config/query.faa"
 query_species:            "Homo sapiens"
 query_class:              "Mammalia"
-query_gff:                "snakemake/config/query.gff"
+query_gff:                "config/query.gff"
 
 # ASG-related settings
 asg_annot_repo_url:       "https://github.com/Aquatic-Symbiosis-Genomics-Project/sponge_annotations"
@@ -27,7 +27,7 @@ max_threads: 8        # threads for parallel steps
 max_gene_results: 8
 
 # software paths
-gene_painter_path: snakemake/workflow/scripts/gene_painter
+gene_painter_path: workflow/scripts/gene_painter
 espript_path: /home/kim/bin/ESPript
 
 #trimal
