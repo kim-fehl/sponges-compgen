@@ -22,15 +22,16 @@ refseq_samples = [s for s in samples if s['source'] == 'RefSeq']
 local_samples = [s for s in samples if s['source'] == 'local']
 
 #todo1: change to query.tsv
-rep_df   = pd.read_csv(f"results/{config['geneset']}/blast_results_representative.tsv", sep="\t")
-GENE_NAMES = rep_df['gene_name'].unique().tolist()
+# rep_df   = pd.read_csv(f"results/{config['geneset']}/blast_results_representative.tsv", sep="\t")
+# GENE_NAMES = rep_df['gene_name'].unique().tolist()
 
+GENE_NAMES = pd.unique([line[1:].split(None, 1)[0] for line in open(config["query"]) if line.startswith('>')])
 
 # Aggregate final targets, including merged FASTA
 rule all:
     input:
         "logs/all_data_processed.txt",
-        "results/{geneset}/blast_results_gene_counts.tsv",
+        # "results/{geneset}/blast_results_gene_counts.tsv",
         # per-gene MSAs (pre-trim and trimmed)
         expand("results/{geneset}/msa/{gene_name}.muscle5.faa", gene_name=GENE_NAMES, geneset=config["geneset"]),
         expand("results/{geneset}/msa/{gene_name}.trimmed.faa", gene_name=GENE_NAMES, geneset=config["geneset"]),
@@ -586,7 +587,7 @@ rule make_muscle5_protein_msa:
         alignment="results/{geneset}/msa/{gene_name}.muscle5.faa"
     log:
         "logs/{geneset}/{gene_name}.muscle.log"
-    threads: 2
+    threads: config["max_threads"]
     conda:
         "envs/environment.yaml"
     wrapper:
@@ -881,6 +882,5 @@ rule taxonomy__render_by_class:
     threads: 1
     script:
         "scripts/taxonomy__render_tree_by_class.py"
-
 
 

@@ -3,6 +3,7 @@
 /resources/
 /logs/
 /.snakemake/
+/test_data/
 .idea/_git.iml
 .idea/.gitignore
 .idea/misc.xml
