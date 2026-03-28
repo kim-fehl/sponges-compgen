@@ -1,0 +1,29 @@
+nextflow_pipeline {
+
+    name "Stub Test Pipeline current_analysis"
+    script "../main.nf"
+    tag "pipeline"
+    tag "current_analysis"
+
+    test("-stub") {
+        options "-stub -profile test"
+
+        when {
+            params {
+                input = "${projectDir}/tests/data/samplesheet.csv"
+                queries = "${projectDir}/tests/data/queries.csv"
+                outdir = "${outputDir}/results"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.success },
+                { assert path("$outputDir/results/harmonised/manifests/samples.csv").exists() },
+                { assert path("$outputDir/results/harmonised/manifests/proteins.csv").exists() },
+                { assert path("$outputDir/results/analysis/representatives/select_representatives.tsv").exists() },
+                { assert path("$outputDir/results/analysis/representatives_with_query/representatives_with_query.tsv").exists() }
+            )
+        }
+    }
+}

@@ -1,0 +1,75 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "asg-compgen parameters",
+  "type": "object",
+  "properties": {
+    "input": {
+      "type": "string",
+      "description": "Sample sheet CSV"
+    },
+    "queries": {
+      "type": "string",
+      "description": "Query sheet CSV"
+    },
+    "outdir": {
+      "type": "string",
+      "default": "nextflow_results"
+    },
+    "asg_repo_url": {
+      "type": "string"
+    },
+    "annotation_priority": {
+      "type": "string",
+      "default": "braker,galba"
+    },
+    "blast_fields": {
+      "type": "string"
+    },
+    "max_gene_results": {
+      "type": "integer",
+      "default": 8
+    },
+    "reference_species": {
+      "type": "string",
+      "default": ""
+    },
+    "trimal_resoverlap": {
+      "type": "number",
+      "default": 0.9
+    },
+    "trimal_seqoverlap": {
+      "type": "integer",
+      "default": 80
+    },
+    "gene_painter_dir": {
+      "type": "string"
+    },
+    "espript_path": {
+      "type": "string"
+    },
+    "taxdump": {
+      "type": "string",
+      "default": ""
+    },
+    "colors": {
+      "type": "string"
+    },
+    "enable_taxonomy": {
+      "type": "boolean",
+      "default": true
+    },
+    "enable_genepainter": {
+      "type": "boolean",
+      "default": true
+    },
+    "enable_cdd": {
+      "type": "boolean",
+      "default": true
+    },
+    "enable_espript": {
+      "type": "boolean",
+      "default": true
+    }
+  },
+  "required": ["input", "queries"]
+}

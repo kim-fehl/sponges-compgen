@@ -1,0 +1,21 @@
+nextflow_pipeline {
+
+    name "Stub Test Subworkflow HARMONISE_SPONGE_DATA"
+    script "../../wrappers/harmonise_wrapper.nf"
+    tag "subworkflow"
+    tag "harmonise"
+
+    test("-stub") {
+        options "-stub"
+
+        when {
+            params {
+                input = "${projectDir}/tests/data/samplesheet.csv"
+            }
+        }
+
+        then {
+            assert workflow.success
+        }
+    }
+}

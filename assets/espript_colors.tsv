@@ -1,0 +1,93 @@
+color_char_type	color_char	source	palette	r	g	b	closest_css_equivalent
+builtin	D			0	0	0	black
+builtin	B	custom		0	0.41	0.59	teal
+builtin	R			0.95	0.35	0.35	tomato
+builtin	P			0.92	0.2	0.7	deeppink
+builtin	G			0.2	0.6	0.2	forestgreen
+builtin	F			0.78	1	0.49	khaki
+builtin	C			0.2	0.7	0.9	mediumturquoise
+builtin	O			0.94	0.61	0.31	sandybrown
+builtin	Y			1	0.92	0.1	goldenrod
+builtin	M			0.5	0	0.2	maroon
+builtin	W			1	1	1	white
+custom	A						
+custom	E						
+custom	H						
+custom	I						
+custom	J			0.2	0.13	0.53	
+custom	K						
+custom	L						
+custom	N						
+custom	Q						
+custom	T						
+custom	U						
+custom	V	ggpubfigs	ibm_five	0.86	0.15	0.5	mediumvioletred
+custom	X	ggpubfigs	ibm_five	1	0.38	0	orangered
+custom	Z	ggpubfigs	ibm_five	1	0.69	0	orange
+		ggpubfigs	bright_seven	0.27	0.47	0.67	steelblue
+		ggpubfigs	bright_seven	0.13	0.53	0.2	forestgreen
+		ggpubfigs	bright_seven	0.67	0.2	0.47	mediumvioletred
+		ggpubfigs	bright_seven	0.73	0.73	0.73	silver
+		ggpubfigs	bright_seven	0.4	0.8	0.93	skyblue
+		ggpubfigs	bright_seven	0.8	0.73	0.27	darkkhaki
+		ggpubfigs	bright_seven	0.93	0.4	0.47	lightcoral
+		ggpubfigs	contrast_three	0	0.27	0.53	midnightblue
+		ggpubfigs	contrast_three	0.73	0.33	0.4	indianred
+		ggpubfigs	contrast_three	0.87	0.67	0.2	goldenrod
+		ggpubfigs	vibrant_seven	0	0.47	0.73	darkcyan
+		ggpubfigs	vibrant_seven	0.93	0.47	0.2	tomato
+		ggpubfigs	vibrant_seven	0.2	0.73	0.93	mediumturquoise
+		ggpubfigs	vibrant_seven	0.8	0.2	0.07	firebrick
+		ggpubfigs	vibrant_seven	0	0.6	0.53	darkcyan
+		ggpubfigs	vibrant_seven	0.93	0.2	0.47	deeppink
+		ggpubfigs	vibrant_seven	0.73	0.73	0.73	silver
+		ggpubfigs	muted_nine	0.2	0.13	0.53	darkslateblue
+		ggpubfigs	muted_nine	0.07	0.47	0.2	forestgreen
+		ggpubfigs	muted_nine	0.8	0.4	0.47	indianred
+		ggpubfigs	muted_nine	0.53	0.8	0.93	skyblue
+		ggpubfigs	muted_nine	0.6	0.6	0.2	olivedrab
+		ggpubfigs	muted_nine	0.53	0.13	0.33	brown
+		ggpubfigs	muted_nine	0.27	0.67	0.6	cadetblue
+		ggpubfigs	muted_nine	0.87	0.8	0.47	burlywood
+		ggpubfigs	muted_nine	0.67	0.27	0.6	darkorchid
+		ggpubfigs	nickel_five	0.39	0.56	1	cornflowerblue
+		ggpubfigs	nickel_five	1	0.38	0	orangered
+		ggpubfigs	nickel_five	0.47	0.37	0.94	mediumslateblue
+		ggpubfigs	nickel_five	1	0.69	0	orange
+		ggpubfigs	nickel_five	0.86	0.15	0.5	mediumvioletred
+		ggpubfigs	ito_seven	0	0.45	0.7	darkcyan
+		ggpubfigs	ito_seven	0.84	0.37	0	chocolate
+		ggpubfigs	ito_seven	0	0.62	0.45	darkcyan
+		ggpubfigs	ito_seven	0.8	0.47	0.65	palevioletred
+		ggpubfigs	ito_seven	0.34	0.71	0.91	cornflowerblue
+		ggpubfigs	ito_seven	0.9	0.62	0	orange
+		ggpubfigs	ito_seven	0.94	0.89	0.26	gold
+		ggpubfigs	ibm_five	0.39	0.56	1	cornflowerblue
+		ggpubfigs	ibm_five	0.47	0.37	0.94	mediumslateblue
+		ggpubfigs	ibm_five	0.86	0.15	0.5	mediumvioletred
+		ggpubfigs	ibm_five	1	0.38	0	orangered
+		ggpubfigs	ibm_five	1	0.69	0	orange
+		ggpubfigs	wong_eight	0.9	0.62	0	orange
+		ggpubfigs	wong_eight	0.34	0.71	0.91	cornflowerblue
+		ggpubfigs	wong_eight	0	0.62	0.45	darkcyan
+		ggpubfigs	wong_eight	0.94	0.89	0.26	gold
+		ggpubfigs	wong_eight	0	0.45	0.7	darkcyan
+		ggpubfigs	wong_eight	0.84	0.37	0	chocolate
+		ggpubfigs	wong_eight	0.8	0.47	0.65	palevioletred
+		ggpubfigs	wong_eight	0	0	0	black
+		ggpubfigs	tol_eight	0.2	0.13	0.53	darkslateblue
+		ggpubfigs	tol_eight	0.07	0.47	0.2	forestgreen
+		ggpubfigs	tol_eight	0.27	0.67	0.6	cadetblue
+		ggpubfigs	tol_eight	0.53	0.8	0.93	skyblue
+		ggpubfigs	tol_eight	0.87	0.8	0.47	burlywood
+		ggpubfigs	tol_eight	0.8	0.4	0.47	indianred
+		ggpubfigs	tol_eight	0.67	0.27	0.6	darkorchid
+		ggpubfigs	tol_eight	0.53	0.13	0.33	brown
+		ggpubfigs	zesty_four	0.96	0.47	0.23	coral
+		ggpubfigs	zesty_four	0.66	0.35	0.63	mediumorchid
+		ggpubfigs	zesty_four	0.52	0.75	0.98	lightskyblue
+		ggpubfigs	zesty_four	0.06	0.13	0.5	midnightblue
+		ggpubfigs	retro_four	0.38	0.1	0.29	indigo
+		ggpubfigs	retro_four	0.93	0.27	0.18	tomato
+		ggpubfigs	retro_four	0.39	0.67	0.75	cadetblue
+		ggpubfigs	retro_four	0.98	0.96	0.93	seashell

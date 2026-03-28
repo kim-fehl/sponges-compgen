@@ -1,0 +1,25 @@
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - python>=3.11
+  - pandas
+  - biopython
+  - flashtext
+  - requests
+  - pigz
+  - ncbi-datasets-cli
+  - diamond
+  - seqkit
+  - agat
+  - perl
+  - jq
+  - ruby
+  - trimal
+  - librsvg
+  - wget
+  - curl
+  - git
+  - unzip
+  - gffread
+  - ghostscript

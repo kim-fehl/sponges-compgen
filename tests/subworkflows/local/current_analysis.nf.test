@@ -1,0 +1,23 @@
+nextflow_pipeline {
+
+    name "Stub Test Subworkflow CURRENT_ANALYSIS"
+    script "../../wrappers/current_analysis_wrapper.nf"
+    tag "subworkflow"
+    tag "current_analysis"
+
+    test("-stub") {
+        options "-stub"
+
+        when {
+            params {
+                input = "${projectDir}/tests/data/samplesheet.csv"
+                queries = "${projectDir}/tests/data/queries.csv"
+                colors = "${projectDir}/assets/espript_colors.tsv"
+            }
+        }
+
+        then {
+            assert workflow.success
+        }
+    }
+}

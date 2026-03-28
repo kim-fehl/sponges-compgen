@@ -1,52 +1,73 @@
+# asg_compgen
 
-### taxonomy\_\_get\_lineages\_from\_taxdump.py
+nf-core-style Nextflow migration for sponge comparative genomics, with a reusable harmonisation layer and a current-analysis workflow built on top of it.
 
-* Reads `names.dmp` and `nodes.dmp` directly from a `taxdump.tar.gz` (no extraction).
-* Maps each species in `snakemake/config/species.csv` (`species` column) to its NCBI lineage.
-* Outputs one `;`-separated lineage per species, preserving CSV order.
-* Fails fast if CSV schema is wrong; warns for species not in dump.
+## Entry points
 
-### taxonomy\_\_render\_tree\_by\_class.py
+- `main.nf`
+  Runs the current analysis workflow on harmonised inputs.
+- `workflows/harmonise.nf`
+  Runs harmonisation only and emits canonical manifests.
 
-* Inputs: Newick tree + `snakemake/config/species.csv` (needs `species,class`).
-* Colors branches by taxonomic class (deterministic palette; mixed clades gray).
-* Labels leaf text in class color; saves a compact legend TSV.
-* Outputs: colored tree PDF + `legend.tsv`. Fails if class mapping ambiguous/missing.
+## Input model
 
-### cdd\_\_search\_query.py
+Two strict CSV interfaces are used.
 
-* Submits FASTA to NCBI Batch CD-Search (`bwrpsb.cgi`) with `tdata={hits|feats}`.
-* Parses `#cdsid`, polls until `#status 0`, then writes the completed TSV.
-* Handles “still running” state; raises on failure.
+- `--input`
+  Sample sheet with explicit source-specific columns.
+- `--queries`
+  Query sheet with explicit `query_id`, `record_id`, `query_species`, and `query_class`.
 
-### cdd\_\_collect\_results.py
+Metadata is not inferred from FASTA headers, filenames, or dot-delimited IDs.
 
-* Loads `cdd_results.hits.tsv` and `.feats.tsv` (skips headers/blank lines).
-* Normalizes `Query` (strips `Q#… ->` and `>`), joins feats→hits on `(Query, source domain) = (Query, PSSM-ID)`.
-* Ensures `(Query, PSSM-ID)` unique on the right; fails otherwise.
-* Builds `domain_annot` as `Accession | Short_name | Title` (or just `Title` if accessions empty).
-* Outputs a clean, stable TSV for downstream use.
+## Key structure
 
-### espript\_\_prepare\_input.py
+- `subworkflows/local/harmonise_sponge_data.nf`
+  Reusable sponge data harmonisation subworkflow.
+- `subworkflows/local/current_analysis.nf`
+  Current search and comparative analysis workflow.
+- `modules/nf-core/`
+  Reused nf-core modules.
+- `modules/local/`
+  Sponge-specific modules.
+- `bin/`
+  Bundled helper scripts used by local modules.
+- `tests/`
+  `nf-test` pipeline/subworkflow tests and `pytest` unit tests.
 
-* Reads multiple inputs: grouped alignment FASTA, intron table, **joined CDD** table.
-* Sorts sequences by class (query class first), writes wrapped `.aln`.
-* Builds Q-lines (intron phases 0/1/2) with fixed color letters.
-* Parses CDD `coordinates`; generates per-domain annotations:
+## Example commands
 
-  * `U` triangles for sites/multi-ranges
-  * `K` stroke for a single continuous range (e.g., `R601–F624`)
-* Packs overlapping domain annotations into **layers** (interval graph coloring).
-* Emits **multi-series** ESPript `.inp`:
+Stub current-analysis run:
 
-  * Series 1: full header + `@ruler` + `@col` (from `snakemake/config/espript_colors.tsv`) + Q + layer1 commands.
-  * Series ≥2: only lines 1–5; **line 5’s 4th number = negative layer index** (`-2`, `-3`, …), then `@skip` and that layer’s commands.
-  * Uses `" +"` continuation on line 1 for all but last series.
-* Writes `*.legend.tsv` (`symbol	color_char	label`) aggregating intron phases + domain labels.
+```bash
+NXF_SYNTAX_PARSER=v2 nextflow run . \
+  -profile test \
+  -stub-run \
+  --input tests/data/samplesheet.csv \
+  --queries tests/data/queries.csv
+```
 
-### espript\_\_add\_legend\_to\_alignment.py
+Stub harmonisation-only run:
 
-* Post-processes ESPript `.ps` to place a legend **just below** the alignment.
-* Detects y-position from text drawing, falls back gracefully if not found.
-* Reads `*.legend.tsv` and `snakemake/config/espript_colors.tsv`, draws colored boxes + labels.
-* Injects legend block before `showpage` and writes updated PS.
+```bash
+NXF_SYNTAX_PARSER=v2 nextflow run workflows/harmonise.nf \
+  -profile test \
+  -stub-run \
+  --input tests/data/samplesheet.csv
+```
+
+## Validation
+
+```bash
+NXF_SYNTAX_PARSER=v2 nextflow lint .
+nf-test test
+pytest tests/python -q
+```
+
+Use `nf-test 0.9.4` or newer. Earlier versions can trip over strict-syntax workflow invocation in generated wrappers.
+
+## Notes
+
+- Strict syntax is expected via `NXF_SYNTAX_PARSER=v2`.
+- Workflow outputs are used instead of `publishDir`.
+- `nf-core pipelines lint` is wired in CI, but the local `nf-core/tools 3.5.1` invocation currently errors before reporting lint results and may need an additional nf-core bootstrap pass.

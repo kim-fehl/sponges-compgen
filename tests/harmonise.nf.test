@@ -1,0 +1,29 @@
+nextflow_pipeline {
+
+    name "Stub Test Pipeline harmonise"
+    script "../workflows/harmonise.nf"
+    tag "pipeline"
+    tag "harmonise"
+
+    test("-stub") {
+        options "-stub -profile test"
+
+        when {
+            params {
+                input = "${projectDir}/tests/data/samplesheet.csv"
+                outdir = "${outputDir}/results"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.success },
+                { assert path("$outputDir/results/harmonised/manifests/samples.csv").exists() },
+                { assert path("$outputDir/results/harmonised/manifests/genes.csv").exists() },
+                { assert path("$outputDir/results/harmonised/manifests/transcripts.csv").exists() },
+                { assert path("$outputDir/results/harmonised/manifests/proteins.csv").exists() },
+                { assert path("$outputDir/results/harmonised/manifests/features.csv").exists() }
+            )
+        }
+    }
+}
