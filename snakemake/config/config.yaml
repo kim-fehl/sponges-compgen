@@ -4,7 +4,7 @@ resources_dir:             "../resources"
 results_dir:               "../results"
 logs_dir:                  "../logs"
 
-geneset:                  "ups"
+geneset:                  "vcp"
 pepfile:                  "config/pep_config.yaml"
 sample_table:             "config/species.csv"
 query:                    "config/query.faa"

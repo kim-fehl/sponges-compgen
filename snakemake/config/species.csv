@@ -56,6 +56,6 @@ ohBolCyan1,Bolosoma cyanae,Hexactinellida,ASG,,,
 ohCorPlag1,Corbitella plagiariorum,Hexactinellida,ASG,,,
 ooCorCand1,Corticium candelabrum,Homoscleromorpha,ASG,,,
 ooOscLobu1,Oscarella lobularis,Homoscleromorpha,ASG,,,
-SkHd2,Halisarca dujardinii,Demospongiae,local,,/home/kim/idb/Data/Demospongiae/Halisarca_dujardini/genome/SkHd2_zenodo_v2/SkHd2_protein_coding_genes.faa,/home/kim/idb/Data/Demospongiae/Halisarca_dujardini/genome/SkHd2_zenodo_v2/SkHd2_protein_coding_genes.gff
+SkHd3,Halisarca dujardinii,Demospongiae,local,,/home/kim/idb/Data/Demospongiae/Halisarca_dujardini/genome/SkHd3_zenodo/SkHd3_proteins.faa,/home/kim/idb/Data/Demospongiae/Halisarca_dujardini/genome/SkHd3_zenodo/SkHd3_nuclear_protein_coding_genes.gff3
 Hsap,Homo sapiens,Mammalia,RefSeq,GCF_000001405.40,,
 Aque1,Amphimedon queenslandica,Demospongiae,RefSeq,GCF_000090795.2,,

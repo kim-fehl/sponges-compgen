@@ -90,7 +90,6 @@ rule check_if_all_data_processed:
 
 rule clone_asg_annotations_repo:
     output:
-        git_dir = directory(resource_path("asg_data/sponge_annotations/.git")),
         data = expand(resource_path("asg_data/sponge_annotations/results/{sample}/README.md"),
                       sample=[s.sample_name for s in asg_samples])
     params:
@@ -180,7 +179,7 @@ rule unified_symlink_resource:
     shell:
         r"""
         mkdir -p $(dirname {output})
-        ln -sf $(realpath {input}) {output}
+        ln -srf {input} {output}
         """
 
 # RefSeq rules remain the same
