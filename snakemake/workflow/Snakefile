@@ -13,6 +13,35 @@ import pandas as pd
 
 configfile: "../config/config.yaml"
 
+# Keep pipeline code/configuration separate from generated and downloaded data.
+# Relative configured paths are resolved from the snakemake/ directory.
+PIPELINE_ROOT = os.path.abspath(os.path.join(workflow.basedir, ".."))
+
+def pipeline_path(path):
+    """Resolve pipeline inputs relative to snakemake/, unless already absolute."""
+    path = os.path.expanduser(path)
+    return path if os.path.isabs(path) else os.path.join(PIPELINE_ROOT, path)
+
+def configured_dir(key, default):
+    return os.path.abspath(pipeline_path(config.get(key, default)))
+
+RESOURCES_DIR = configured_dir("resources_dir", "../resources")
+RESULTS_DIR = configured_dir("results_dir", "../results")
+LOGS_DIR = configured_dir("logs_dir", "../logs")
+
+def resource_path(path):
+    return os.path.join(RESOURCES_DIR, path)
+
+def result_path(path):
+    return os.path.join(RESULTS_DIR, path)
+
+def log_path(path):
+    return os.path.join(LOGS_DIR, path)
+
+for key in ("pepfile", "sample_table", "query", "query_gff", "gene_painter_path", "espript_colors"):
+    if key in config:
+        config[key] = pipeline_path(config[key])
+
 # Load the PEP project
 project = peppy.Project(config["pepfile"])
 samples = project.samples
@@ -22,7 +51,7 @@ refseq_samples = [s for s in samples if s['source'] == 'RefSeq']
 local_samples = [s for s in samples if s['source'] == 'local']
 
 #todo1: change to query.tsv
-# rep_df   = pd.read_csv(f"results/{config['geneset']}/blast_results_representative.tsv", sep="\t")
+# rep_df   = pd.read_csv(result_path(f"{config['geneset']}/blast_results_representative.tsv"), sep="\t")
 # GENE_NAMES = rep_df['gene_name'].unique().tolist()
 
 GENE_NAMES = pd.unique([line[1:].split(None, 1)[0] for line in open(config["query"]) if line.startswith('>')])
@@ -30,54 +59,56 @@ GENE_NAMES = pd.unique([line[1:].split(None, 1)[0] for line in open(config["quer
 # Aggregate final targets, including merged FASTA
 rule all:
     input:
-        "logs/all_data_processed.txt",
-        # "results/{geneset}/blast_results_gene_counts.tsv",
+        log_path("all_data_processed.txt"),
+        # result_path("{geneset}/blast_results_gene_counts.tsv"),
         # per-gene MSAs (pre-trim and trimmed)
-        expand("results/{geneset}/msa/{gene_name}.muscle5.faa", gene_name=GENE_NAMES, geneset=config["geneset"]),
-        expand("results/{geneset}/msa/{gene_name}.trimmed.faa", gene_name=GENE_NAMES, geneset=config["geneset"]),
+        expand(result_path("{geneset}/msa/{gene_name}.muscle5.faa"), gene_name=GENE_NAMES, geneset=config["geneset"]),
+        expand(result_path("{geneset}/msa/{gene_name}.trimmed.faa"), gene_name=GENE_NAMES, geneset=config["geneset"]),
         # GenePainter trees and SVGs
-        # expand("results/{geneset}/introns/{gene_name}.tree.nwk", gene_name=GENE_NAMES, geneset=config["geneset"]),
-        # expand("results/{geneset}/introns/{gene_name}.tree.svg", gene_name=GENE_NAMES, geneset=config["geneset"]),
+        # expand(result_path("{geneset}/introns/{gene_name}.tree.nwk"), gene_name=GENE_NAMES, geneset=config["geneset"]),
+        # expand(result_path("{geneset}/introns/{gene_name}.tree.svg"), gene_name=GENE_NAMES, geneset=config["geneset"]),
         # # heatmaps
-        # expand("results/{geneset}/semiglobal_id_heatmap_{ref_species}.pdf",
+        # expand(result_path("{geneset}/semiglobal_id_heatmap_{ref_species}.pdf"),
         #     ref_species=[species.replace(" ","_")
         #                  for species in config["id_sim_ref_species"]] + [config['query_species']]),
         # # representative GFFs
-        # expand("results/{geneset}/gff/{sample}.representative.gff", sample=[s.sample_name for s in samples]),
+        # expand(result_path("{geneset}/gff/{sample}.representative.gff"), sample=[s.sample_name for s in samples]),
         # # ensure transcript-level GFF symlink flattening done
-        # "results/{geneset}/gff/transcript_level/.symlinks_complete",
+        # result_path("{geneset}/gff/transcript_level/.symlinks_complete"),
         # # sequence-to-species mapping
-        # "results/{geneset}/introns/mapping.tsv"
+        # result_path("{geneset}/introns/mapping.tsv")
 
 rule check_if_all_data_processed:
     input:
-        faa=expand("resources/unified/{sample}/{sample}.faa", sample=[s.sample_name for s in samples]),
-        gff=expand("resources/unified/{sample}/{sample}.gff", sample=[s.sample_name for s in samples]),
+        faa=expand(resource_path("unified/{sample}/{sample}.faa"), sample=[s.sample_name for s in samples]),
+        gff=expand(resource_path("unified/{sample}/{sample}.gff"), sample=[s.sample_name for s in samples]),
     output:
-        "logs/all_data_processed.txt"
+        log_path("all_data_processed.txt")
     shell:
         "touch {output}"
 
 
 rule clone_asg_annotations_repo:
     output:
-        git_dir = directory("resources/asg_data/sponge_annotations/.git"),
-        data = expand("resources/asg_data/sponge_annotations/results/{sample}/README.md",
+        git_dir = directory(resource_path("asg_data/sponge_annotations/.git")),
+        data = expand(resource_path("asg_data/sponge_annotations/results/{sample}/README.md"),
                       sample=[s.sample_name for s in asg_samples])
+    params:
+        repo_dir=resource_path("asg_data/sponge_annotations")
     shell:
         r"""
         # Remove the target directory if it exists from a failed run. This ensures a clean slate.
-        if [ -d "resources/asg_data/sponge_annotations" ]; then
-            rm -rf "resources/asg_data/sponge_annotations"
+        if [ -d "{params.repo_dir}" ]; then
+            rm -rf "{params.repo_dir}"
         fi
 
         # Now, we can safely clone the repository
-        git clone {config[asg_annot_repo_url]} resources/asg_data/sponge_annotations
+        git clone {config[asg_annot_repo_url]} "{params.repo_dir}"
         """
 
 rule download_all_asg_genomes:
     input:
-        expand("resources/asg_data/{sample}/{sample}.asg.fna.gz", sample=[s.sample_name for s in asg_samples])
+        expand(resource_path("asg_data/{sample}/{sample}.asg.fna.gz"), sample=[s.sample_name for s in asg_samples])
 
 
 ASG_EXCEPTION_MAP = {
@@ -91,12 +122,12 @@ rule download_asg_data:
     Handles the one exceptional sample name mapping.
     """
     output:
-        fna_gz="resources/asg_data/{sample}/{sample}.asg.fna.gz"
+        fna_gz=resource_path("asg_data/{sample}/{sample}.asg.fna.gz")
     params:
         url              = "https://asg_hubs.cog.sanger.ac.uk",
         sample_fixed     = lambda wc: ASG_EXCEPTION_MAP.get(wc.sample, wc.sample)
     log:
-        "logs/{sample}.asg_download.log"
+        log_path("{sample}.asg_download.log")
     shell:
         r"""
         mkdir -p $(dirname {output.fna_gz})
@@ -106,12 +137,12 @@ rule download_asg_data:
 
 rule process_asg_files:
     input:
-        "resources/asg_data/sponge_annotations/results/{sample}/README.md" # we know that there will be also software.aa.xz and software.gtf.xz
+        resource_path("asg_data/sponge_annotations/results/{sample}/README.md") # we know that there will be also software.aa.xz and software.gtf.xz
     output:
-        faa="resources/asg_data/{sample}/{sample}.asg.faa",
-        gff="resources/asg_data/{sample}/{sample}.asg.gff"
+        faa=resource_path("asg_data/{sample}/{sample}.asg.faa"),
+        gff=resource_path("asg_data/{sample}/{sample}.asg.gff")
     log:
-        "logs/{sample}.asg_annotation_processing.log"
+        log_path("{sample}.asg_annotation_processing.log")
     script:
         "scripts/process_asg_files.sh"
 
@@ -127,9 +158,9 @@ def get_unified_input(wildcards):
         raise ValueError(f"Sample {sample_name} not found in sample table")
 
     if sample_obj.source == 'ASG':
-        return f"resources/asg_data/{sample_name}/{sample_name}.asg.{ext}"
+        return resource_path(f"asg_data/{sample_name}/{sample_name}.asg.{ext}")
     elif sample_obj.source == 'RefSeq':
-        return f"resources/refseq_data/{sample_name}/{sample_name}.refseq.{ext}"
+        return resource_path(f"refseq_data/{sample_name}/{sample_name}.refseq.{ext}")
     elif sample_obj.source == 'local':
         if ext == 'faa':
             return sample_obj.local_faa
@@ -145,7 +176,7 @@ rule unified_symlink_resource:
     input:
         get_unified_input
     output:
-        "resources/unified/{sample}/{sample}.{ext}"
+        resource_path("unified/{sample}/{sample}.{ext}")
     shell:
         r"""
         mkdir -p $(dirname {output})
@@ -156,14 +187,14 @@ rule unified_symlink_resource:
 rule download_refseq_data:
     """Download genome data using NCBI datasets command-line tool"""
     output:
-        fna="resources/refseq_data/{sample}/{sample}.refseq_original.fna",
-        faa="resources/refseq_data/{sample}/{sample}.refseq_original.faa",
-        gff="resources/refseq_data/{sample}/{sample}.refseq_original.gff",
+        fna=resource_path("refseq_data/{sample}/{sample}.refseq_original.fna"),
+        faa=resource_path("refseq_data/{sample}/{sample}.refseq_original.faa"),
+        gff=resource_path("refseq_data/{sample}/{sample}.refseq_original.gff"),
     params:
-        dir="resources/refseq_data/{sample}",
+        dir=resource_path("refseq_data/{sample}"),
         asm=lambda wildcards: next(s.refseq_accession for s in refseq_samples if s.sample_name == wildcards.sample)
     log:
-        os.path.abspath("logs/{sample}.ncbi_datasets_download.log")
+        os.path.abspath(log_path("{sample}.ncbi_datasets_download.log"))
     shell:
         r"""
         mkdir -p {params.dir}
@@ -184,15 +215,15 @@ rule download_refseq_data:
 rule process_refseq_data:
     """From downloaded .faa + .gff, extract proteins and rename headers with FlashText+Biopython"""
     input:
-        faa="resources/refseq_data/{sample}/{sample}.refseq_original.faa",
-        gff="resources/refseq_data/{sample}/{sample}.refseq_original.gff",
+        faa=resource_path("refseq_data/{sample}/{sample}.refseq_original.faa"),
+        gff=resource_path("refseq_data/{sample}/{sample}.refseq_original.gff"),
     output:
-        name_mapping = "resources/refseq_data/{sample}/{sample}.refseq.name_mapping.tsv",
-        gff_renamed  = temp("resources/refseq_data/{sample}/{sample}.refseq.renamed.gff.gz"),
-        faa          = "resources/refseq_data/{sample}/{sample}.refseq.faa"
-        # gff          = "resources/refseq_data/{sample}/{sample}.refseq.gff"
+        name_mapping = resource_path("refseq_data/{sample}/{sample}.refseq.name_mapping.tsv"),
+        gff_renamed  = temp(resource_path("refseq_data/{sample}/{sample}.refseq.renamed.gff.gz")),
+        faa          = resource_path("refseq_data/{sample}/{sample}.refseq.faa")
+        # gff          = resource_path("refseq_data/{sample}/{sample}.refseq.gff")
     log:
-        "logs/{sample}/{sample}.process_refseq_data.log"
+        log_path("{sample}/{sample}.process_refseq_data.log")
     conda:
         "envs/python.yaml"
     script:
@@ -204,12 +235,12 @@ rule process_refseq_gff_with_agat:
     Otherwise, convert with AGAT.
     """
     input:
-        gff = "resources/refseq_data/{sample}/{sample}.refseq.renamed.gff.gz"
+        gff = resource_path("refseq_data/{sample}/{sample}.refseq.renamed.gff.gz")
     output:
-        gff = "resources/refseq_data/{sample}/{sample}.refseq.gff",
-        agat_log = temp("{sample}.refseq.renamed.gff.agat.log")
+        gff = resource_path("refseq_data/{sample}/{sample}.refseq.gff"),
+        agat_log = temp(log_path("{sample}/{sample}.refseq.renamed.gff.agat.log"))
     log:
-        "logs/{sample}/{sample}.process_refseq_gff_with_agat.log"
+        log_path("{sample}/{sample}.process_refseq_gff_with_agat.log")
     shell:
         r"""
         set -euo pipefail
@@ -239,7 +270,7 @@ rule merge_faa:
     input:
         rules.check_if_all_data_processed.input.faa
     output:
-        "resources/all_samples.faa.gz"
+        resource_path("all_samples.faa.gz")
     threads: config["max_threads"]
     shell:
         r"""
@@ -253,9 +284,9 @@ rule merge_faa:
 # Build a DIAMOND database
 rule build_diamond_db:
     input:
-        "resources/all_samples.faa.gz"
+        resource_path("all_samples.faa.gz")
     output:
-        "resources/all_samples.dmnd"
+        resource_path("all_samples.dmnd")
     threads: 1
     shell:
         "gunzip -c {input} | diamond makedb --verbose --in - -d {output}"
@@ -263,10 +294,10 @@ rule build_diamond_db:
 # Run DIAMOND search with identity and coverage filters
 rule diamond_search:
     input:
-        db    = "resources/all_samples.dmnd",
+        db    = resource_path("all_samples.dmnd"),
         query = config["query"]
     output:
-        raw   = "results/{geneset}/blast_results_raw.tsv"
+        raw   = result_path("{geneset}/blast_results_raw.tsv")
     threads: 
         config["max_threads"]
     shell:
@@ -286,9 +317,9 @@ rule diamond_search:
 # select one representative transcript per gene
 rule collapse_hits_to_gene_level:
     input:
-        "results/{geneset}/blast_results_raw.tsv"
+        result_path("{geneset}/blast_results_raw.tsv")
     output:
-        "results/{geneset}/blast_results_collapsed_transcripts.tsv"
+        result_path("{geneset}/blast_results_collapsed_transcripts.tsv")
     params:
         mode = "collapse_genes"
     conda:
@@ -299,9 +330,9 @@ rule collapse_hits_to_gene_level:
 # Select representative hit per species for each query
 rule select_representative_hits_per_species:
     input:
-        "results/{geneset}/blast_results_raw.tsv"
+        result_path("{geneset}/blast_results_raw.tsv")
     output:
-        "results/{geneset}/blast_results_representative.tsv"
+        result_path("{geneset}/blast_results_representative.tsv")
     params:
         mode = "select_representatives"
     conda:
@@ -312,9 +343,9 @@ rule select_representative_hits_per_species:
 # Generate gene count pivot table showing counts for each gene-species pair
 rule count_genes_per_species:
     input:
-        "results/{geneset}/blast_results_raw.tsv"
+        result_path("{geneset}/blast_results_raw.tsv")
     output:
-        "results/{geneset}/blast_results_gene_counts.tsv"
+        result_path("{geneset}/blast_results_gene_counts.tsv")
     params:
         mode = "count_genes"
     conda:
@@ -326,12 +357,12 @@ rule count_genes_per_species:
 # Add query sequences to representative hits and create entries in the table
 rule add_query_to_representatives:
     input:
-        rep_fasta = "results/{geneset}/representative_hits.faa",
-        rep_table = "results/{geneset}/blast_results_representative.tsv",
+        rep_fasta = result_path("{geneset}/representative_hits.faa"),
+        rep_table = result_path("{geneset}/blast_results_representative.tsv"),
         query = config["query"]
     output:
-        combined_fasta = "results/{geneset}/representative_hits_with_query.faa",
-        combined_table = "results/{geneset}/blast_results_representative_with_query.tsv"
+        combined_fasta = result_path("{geneset}/representative_hits_with_query.faa"),
+        combined_table = result_path("{geneset}/blast_results_representative_with_query.tsv")
     conda:
         "envs/python.yaml"
     script:
@@ -341,10 +372,10 @@ rule add_query_to_representatives:
 # Compute semiglobal alignment metrics for each reference species
 rule compute_semiglobal_alignment_metrics:
     input:
-        rep_fasta  = "results/{geneset}/representative_hits_with_query.faa",
-        rep_table  = "results/{geneset}/blast_results_representative_with_query.tsv"
+        rep_fasta  = result_path("{geneset}/representative_hits_with_query.faa"),
+        rep_table  = result_path("{geneset}/blast_results_representative_with_query.tsv")
     output:
-        "results/{geneset}/semiglobal_id_sim_to_{ref_species}.tsv"
+        result_path("{geneset}/semiglobal_id_sim_to_{ref_species}.tsv")
     conda:
         "envs/python.yaml"
     script:
@@ -354,9 +385,9 @@ rule compute_semiglobal_alignment_metrics:
 # Generate heatmaps from semiglobal alignment metrics
 rule plot_semiglobal_identity_heatmap:
     input:
-        "results/{geneset}/semiglobal_id_sim_to_{ref_species}.tsv"
+        result_path("{geneset}/semiglobal_id_sim_to_{ref_species}.tsv")
     output:
-        "results/{geneset}/semiglobal_id_heatmap_{ref_species}.pdf"
+        result_path("{geneset}/semiglobal_id_heatmap_{ref_species}.pdf")
     conda:
         "envs/r_environment.yaml"
     script:
@@ -369,13 +400,13 @@ rule create_representative_gff_with_introns:
     No intron addition.
     """
     input:
-        blast_results = "results/{geneset}/blast_results_representative.tsv",
-        gff           = "resources/unified/{sample}/{sample}.gff"
+        blast_results = result_path("{geneset}/blast_results_representative.tsv"),
+        gff           = resource_path("unified/{sample}/{sample}.gff")
     output:
-        ids = temp("results/{geneset}/gff/{sample}.representative.ids"),
-        gff = "results/{geneset}/gff/{sample}.representative.gff"
+        ids = temp(result_path("{geneset}/gff/{sample}.representative.ids")),
+        gff = result_path("{geneset}/gff/{sample}.representative.gff")
     log:
-        main = "logs/{geneset}/gff/{sample}.representative.log"
+        main = log_path("{geneset}/gff/{sample}.representative.log")
     shell:
         r"""
         set -euo pipefail
@@ -459,10 +490,10 @@ rule genepainter__create_per_transcript_gff:
     and rename strictly using the supplied map. If a transcript_id is not found in the map, fail.
     """
     input:
-        gff="results/{geneset}/gff/{sample}.representative.gff",
-        rename_map="results/{geneset}/introns/transcripts_renamed.tsv"
+        gff=result_path("{geneset}/gff/{sample}.representative.gff"),
+        rename_map=result_path("{geneset}/introns/transcripts_renamed.tsv")
     output:
-        rawdir=directory("results/{geneset}/gff/transcript_level/{sample}")
+        rawdir=directory(result_path("{geneset}/gff/transcript_level/{sample}"))
     script:
         "scripts/split_and_rename_gff.awk.sh"
 #
@@ -471,10 +502,10 @@ rule genepainter__create_per_transcript_gff:
 #    - tx2fullid.{sample}.json from results/{geneset}/blast_results_representative_with_query.tsv
 rule genepainter__build_transcript_species_mappings:
     input:
-        reps="results/{geneset}/blast_results_representative.tsv"
+        reps=result_path("{geneset}/blast_results_representative.tsv")
     output:
-        species_map="results/{geneset}/introns/transcripts_to_species.txt",
-        transcripts_renamed="results/{geneset}/introns/transcripts_renamed.tsv"
+        species_map=result_path("{geneset}/introns/transcripts_to_species.txt"),
+        transcripts_renamed=result_path("{geneset}/introns/transcripts_renamed.tsv")
     conda:
         "envs/python.yaml"
     script:
@@ -488,10 +519,10 @@ rule genepainter__rename_fasta_headers:
     Only IDs present in the map are rewritten; others are passed through unchanged.
     """
     input:
-        fasta="results/{geneset}/msa/{gene_name}.muscle5.faa",
-        rename_map="results/{geneset}/introns/transcripts_renamed.tsv"
+        fasta=result_path("{geneset}/msa/{gene_name}.muscle5.faa"),
+        rename_map=result_path("{geneset}/introns/transcripts_renamed.tsv")
     output:
-        "results/{geneset}/msa/{gene_name}.renamed.faa"
+        result_path("{geneset}/msa/{gene_name}.renamed.faa")
     script:
         "scripts/add_species_to_fasta_headers.sh"
 
@@ -501,15 +532,15 @@ rule symlink_all_representative_gffs_for_each_transcript:
     Flatten per-sample transcript GFFs into a single directory by symlinking.
     """
     input:
-        dirs = expand("results/{geneset}/gff/transcript_level/{sample}", 
+        dirs = expand(result_path("{geneset}/gff/transcript_level/{sample}"),
                       sample=[s.sample_name for s in samples], 
                       geneset=config["geneset"])
     output:
-        expand("results/{geneset}/gff/transcript_level/.{sample}.symlinks_complete", 
+        expand(result_path("{geneset}/gff/transcript_level/.{sample}.symlinks_complete"),
                sample=[s.sample_name for s in samples],
                geneset=config["geneset"])
     params:
-        outdir= f"results/{config['geneset']}/gff/transcript_level"
+        outdir= result_path(f"{config['geneset']}/gff/transcript_level")
     shell:
         r"""
         outdir={params.outdir}
@@ -537,10 +568,10 @@ rule symlink_all_representative_gffs_for_each_transcript:
 # Extract representative hit sequences to create a FASTA file of representative sequences
 rule extract_representative_hits_sequences:
     input:
-        rep_table = "results/{geneset}/blast_results_representative.tsv",
-        all_seqs  = "resources/all_samples.faa.gz"
+        rep_table = result_path("{geneset}/blast_results_representative.tsv"),
+        all_seqs  = resource_path("all_samples.faa.gz")
     output:
-        rep_fasta = "results/{geneset}/representative_hits.faa"
+        rep_fasta = result_path("{geneset}/representative_hits.faa")
     shell:
         r"""
         # Extract sequence IDs from the representative table
@@ -559,10 +590,10 @@ rule extract_representative_hits_sequences:
 # Extract representative hit sequences to create a FASTA file of representative sequences
 rule extract_representative_hits_sequences_by_gene:
     input:
-        all_seqs = "results/{geneset}/representative_hits.faa",
-        rep_table = "results/{geneset}/blast_results_representative.tsv"
+        all_seqs = result_path("{geneset}/representative_hits.faa"),
+        rep_table = result_path("{geneset}/blast_results_representative.tsv")
     output:
-        raw_faa   = "results/{geneset}/msa/{gene_name}.raw.faa"
+        raw_faa   = result_path("{geneset}/msa/{gene_name}.raw.faa")
     shell:
         r"""
         # ensure output directory exists
@@ -582,11 +613,11 @@ rule extract_representative_hits_sequences_by_gene:
 
 rule make_muscle5_protein_msa:
     input:
-        fasta="results/{geneset}/msa/{gene_name}.raw.faa"
+        fasta=result_path("{geneset}/msa/{gene_name}.raw.faa")
     output:
-        alignment="results/{geneset}/msa/{gene_name}.muscle5.faa"
+        alignment=result_path("{geneset}/msa/{gene_name}.muscle5.faa")
     log:
-        "logs/{geneset}/{gene_name}.muscle.log"
+        log_path("{geneset}/{gene_name}.muscle.log")
     threads: config["max_threads"]
     conda:
         "envs/environment.yaml"
@@ -602,10 +633,10 @@ rule make_muscle5_protein_msa:
 #     Only IDs present in the map are rewritten; others are passed through unchanged.
 #     """
 #     input:
-#         msa="results/{geneset}/msa/{gene_name}.muscle5.faa",
-#         rename_map="results/{geneset}/introns/transcripts_renamed.tsv"
+#         msa=result_path("{geneset}/msa/{gene_name}.muscle5.faa"),
+#         rename_map=result_path("{geneset}/introns/transcripts_renamed.tsv")
 #     output:
-#         "results/{geneset}/msa/{gene_name}.renamed.faa"
+#         result_path("{geneset}/msa/{gene_name}.renamed.faa")
 #     shell:
 #         r"""
 #         awk -v OFS="" -F'\t' '
@@ -631,10 +662,10 @@ rule add_species_to_representative_fasta:
     Only IDs present in the map are rewritten; others are passed through unchanged.
     """
     input:
-        fasta="results/{geneset}/representative_hits.faa",
-        rename_map="results/{geneset}/introns/transcripts_renamed.tsv"
+        fasta=result_path("{geneset}/representative_hits.faa"),
+        rename_map=result_path("{geneset}/introns/transcripts_renamed.tsv")
     output:
-        "results/{geneset}/representative_hits.renamed.faa"
+        result_path("{geneset}/representative_hits.renamed.faa")
     script:
         "scripts/add_species_to_fasta_headers.sh"
 
@@ -642,9 +673,9 @@ rule add_species_to_representative_fasta:
 # Trim MSAs with trimal using configurable parameters
 rule trim_msa_with_trimal:
     input:
-        "results/{geneset}/msa/{gene_name}.renamed.faa"
+        result_path("{geneset}/msa/{gene_name}.renamed.faa")
     output:
-        "results/{geneset}/msa/{gene_name}.trimmed.faa"
+        result_path("{geneset}/msa/{gene_name}.trimmed.faa")
     params:
         resoverlap=lambda wc: config.get("trimal_resoverlap", 0.95),
         seqoverlap=lambda wc: config.get("trimal_seqoverlap", 95)
@@ -658,7 +689,7 @@ rule trim_msa_with_trimal:
 
 rule download_ncbi_taxonomy_dump:
     output:
-        "resources/taxonomy/taxdump.tar.gz"
+        resource_path("taxonomy/taxdump.tar.gz")
     shell:
         r"""
         mkdir -p $(basename {output})
@@ -667,10 +698,10 @@ rule download_ncbi_taxonomy_dump:
 
 rule extract_taxonomy:
     input:
-        species_csv="snakemake/config/species.csv",
-        taxonomy_dump="resources/taxonomy/taxdump.tar.gz"
+        species_csv=config["sample_table"],
+        taxonomy_dump=resource_path("taxonomy/taxdump.tar.gz")
     output:
-        taxonomy="results/{geneset}/taxonomy/taxonomy_lineages.txt"
+        taxonomy=result_path("{geneset}/taxonomy/taxonomy_lineages.txt")
     script:
         "scripts/taxonomy__get_lineages_from_taxdump.py"
         
@@ -678,26 +709,26 @@ rule extract_taxonomy:
 # Run GenePainter per gene on trimmed MSA using transcript-level GFF directory
 rule genepainter__run:
     input:
-        msa="results/{geneset}/msa/{gene_name}.trimmed.faa",
-        taxonomy="results/{geneset}/taxonomy/taxonomy_lineages.txt",
-        tx2species="results/{geneset}/introns/transcripts_to_species.txt",
-        gff_ready=expand("results/{geneset}/gff/transcript_level/.{sample}.symlinks_complete", 
+        msa=result_path("{geneset}/msa/{gene_name}.trimmed.faa"),
+        taxonomy=result_path("{geneset}/taxonomy/taxonomy_lineages.txt"),
+        tx2species=result_path("{geneset}/introns/transcripts_to_species.txt"),
+        gff_ready=expand(result_path("{geneset}/gff/transcript_level/.{sample}.symlinks_complete"),
                           sample=[s.sample_name for s in samples],
                           geneset=config["geneset"])
     output:
-        # nwk="results/{geneset}/introns/{gene_name}/{gene_name}-tree.phb",
-        svg_normal="results/{geneset}/introns/{gene_name}/{gene_name}-normal.svg",
-        svg_reduced="results/{geneset}/introns/{gene_name}/{gene_name}-reduced.svg",
-        pdf="results/{geneset}/introns/{gene_name}/{gene_name}.introns.pdf",
-        alignment="results/{geneset}/introns/{gene_name}/{gene_name}-alignment.fas",
-        std="results/{geneset}/introns/{gene_name}/{gene_name}-std.txt"
+        # nwk=result_path("{geneset}/introns/{gene_name}/{gene_name}-tree.phb"),
+        svg_normal=result_path("{geneset}/introns/{gene_name}/{gene_name}-normal.svg"),
+        svg_reduced=result_path("{geneset}/introns/{gene_name}/{gene_name}-reduced.svg"),
+        pdf=result_path("{geneset}/introns/{gene_name}/{gene_name}.introns.pdf"),
+        alignment=result_path("{geneset}/introns/{gene_name}/{gene_name}-alignment.fas"),
+        std=result_path("{geneset}/introns/{gene_name}/{gene_name}-std.txt")
     params:
-        outdir="results/{geneset}/introns/{gene_name}",
+        outdir=result_path("{geneset}/introns/{gene_name}"),
         gene_painter=config["gene_painter_path"]+ "/gene_painter.rb",
-        gffs_path="results/{geneset}/gff/transcript_level",
+        gffs_path=result_path("{geneset}/gff/transcript_level"),
         # svg_to_pdf_tool=lambda wc: config.get("svg_to_pdf_tool", "rsvg-convert")
     log:
-        "logs/{geneset}/{gene_name}.genepainter.log"
+        log_path("{geneset}/{gene_name}.genepainter.log")
     conda:
         "envs/environment.yaml"
     shell:
@@ -722,9 +753,9 @@ rule genepainter__run:
 
 rule genepainter_to_tsv:
     input:
-        fasta="results/{geneset}/introns/{gene_name}/{gene_name}-alignment.fas"
+        fasta=result_path("{geneset}/introns/{gene_name}/{gene_name}-alignment.fas")
     output:
-        tsv="results/{geneset}/introns/{gene_name}/{gene_name}-alignment.introns.tsv"
+        tsv=result_path("{geneset}/introns/{gene_name}/{gene_name}-alignment.introns.tsv")
     script:
         "scripts/genepainter__get_intron_positions_table.py"
 
@@ -735,9 +766,9 @@ rule filter_query_species_fasta:
     from the representative_hits.renamed.faa file.
     """
     input:
-        "results/{geneset}/representative_hits.renamed.faa"
+        result_path("{geneset}/representative_hits.renamed.faa")
     output:
-        "results/{geneset}/representative_hits_in_query_species.faa"
+        result_path("{geneset}/representative_hits_in_query_species.faa")
     params:
         species=config["query_species"]
     shell:
@@ -755,9 +786,9 @@ rule cdd__search_query:
     Send filtered query_species FASTA to NCBI CDD search API and save the TSV feature table.
     """
     input:
-        "results/{geneset}/representative_hits_in_query_species.faa"
+        result_path("{geneset}/representative_hits_in_query_species.faa")
     output:
-        "results/{geneset}/cdd_results.{cdd_output_mode}.tsv"
+        result_path("{geneset}/cdd_results.{cdd_output_mode}.tsv")
     params:
         cdd_output_mode = lambda wc: wc.cdd_output_mode
     script:
@@ -771,10 +802,10 @@ rule cdd__collect_results:
     No coordinate remapping (ESPript uses first displayed sequence).
     """
     input:
-        feats = "results/{geneset}/cdd_results.feats.tsv",
-        hits  = "results/{geneset}/cdd_results.hits.tsv"
+        feats = result_path("{geneset}/cdd_results.feats.tsv"),
+        hits  = result_path("{geneset}/cdd_results.hits.tsv")
     output:
-        "results/{geneset}/cdd_results_joined.tsv"
+        result_path("{geneset}/cdd_results_joined.tsv")
     script:
         "scripts/cdd__collect_results.py"
 
@@ -783,12 +814,12 @@ rule cdd__collect_results:
 
 # rule espript__prepare_input:
 #     input:
-#         "results/{geneset}/introns/{gene_name}/{gene_name}-alignment.fas"
+#         result_path("{geneset}/introns/{gene_name}/{gene_name}-alignment.fas")
 #     output:
-#         aln   = temp("results/{geneset}/introns/{gene_name}/{gene_name}.alignment_intron_phases.aln"),
-#         inp   = temp("results/{geneset}/introns/{gene_name}/{gene_name}.alignment_intron_phases.inp")
+#         aln   = temp(result_path("{geneset}/introns/{gene_name}/{gene_name}.alignment_intron_phases.aln")),
+#         inp   = temp(result_path("{geneset}/introns/{gene_name}/{gene_name}.alignment_intron_phases.inp"))
 #     params:
-#         out_prefix = "results/{geneset}/introns/{gene_name}/{gene_name}.alignment_intron_phases"
+#         out_prefix = result_path("{geneset}/introns/{gene_name}/{gene_name}.alignment_intron_phases")
 #     conda:
 #         "envs/python.yaml"
 #     script:
@@ -797,17 +828,17 @@ rule cdd__collect_results:
 # Snakefile
 rule espript__prepare_input:
     input:
-        aln="results/{geneset}/introns/{gene_name}/{gene_name}-alignment.fas",
-        introns="results/{geneset}/introns/{gene_name}/{gene_name}-alignment.introns.tsv",
-        cdd="results/{geneset}/cdd_results_joined.tsv"   # NEW
+        aln=result_path("{geneset}/introns/{gene_name}/{gene_name}-alignment.fas"),
+        introns=result_path("{geneset}/introns/{gene_name}/{gene_name}-alignment.introns.tsv"),
+        cdd=result_path("{geneset}/cdd_results_joined.tsv")   # NEW
     output:
-        aln="results/{geneset}/introns/{gene_name}/{gene_name}-alignment.grouped.aln",
-        inp="results/{geneset}/introns/{gene_name}/{gene_name}-alignment.grouped.inp",
-        legend="results/{geneset}/introns/{gene_name}/{gene_name}-alignment.grouped.legend.tsv"
+        aln=result_path("{geneset}/introns/{gene_name}/{gene_name}-alignment.grouped.aln"),
+        inp=result_path("{geneset}/introns/{gene_name}/{gene_name}-alignment.grouped.inp"),
+        legend=result_path("{geneset}/introns/{gene_name}/{gene_name}-alignment.grouped.legend.tsv")
     params:
         wrap=500,
         query_class=config["query_class"],
-        colors="snakemake/config/espript_colors.tsv"
+        colors=config["espript_colors"]
     script:
         "scripts/espript__prepare_input.py"
 
@@ -816,15 +847,15 @@ rule espript__prepare_input:
 
 rule espript__run:
     input:
-        aln="results/{geneset}/introns/{gene_name}/{gene_name}-alignment.grouped.aln",
-        inp="results/{geneset}/introns/{gene_name}/{gene_name}-alignment.grouped.inp",
+        aln=result_path("{geneset}/introns/{gene_name}/{gene_name}-alignment.grouped.aln"),
+        inp=result_path("{geneset}/introns/{gene_name}/{gene_name}-alignment.grouped.inp"),
     output:
-        ps  = "results/{geneset}/introns/{gene_name}/{gene_name}-alignment.grouped.ps"
+        ps  = result_path("{geneset}/introns/{gene_name}/{gene_name}-alignment.grouped.ps")
     params:
         espript_path = config["espript_path"],
-        colors="snakemake/config/espript_colors.tsv"
+        colors=config["espript_colors"]
     log:
-        "logs/{geneset}/{gene_name}.espript.log"
+        log_path("{geneset}/{gene_name}.espript.log")
     shell:
         r"""
         LOG=$(realpath {log})
@@ -835,22 +866,22 @@ rule espript__run:
 
 rule espript__add_legend_to_alignment:
     input:
-        ps="results/{geneset}/introns/{gene_name}/{gene_name}-alignment.grouped.ps",
-        legend="results/{geneset}/introns/{gene_name}/{gene_name}-alignment.grouped.legend.tsv"
+        ps=result_path("{geneset}/introns/{gene_name}/{gene_name}-alignment.grouped.ps"),
+        legend=result_path("{geneset}/introns/{gene_name}/{gene_name}-alignment.grouped.legend.tsv")
     output:
-        ps="results/{geneset}/introns/{gene_name}/{gene_name}-alignment.grouped.legend.ps"
+        ps=result_path("{geneset}/introns/{gene_name}/{gene_name}-alignment.grouped.legend.ps")
     params:
         x_left=248,     # left margin of names in your ESPript
         y_gap=24,        # gap below the last sequence name
-        colors="snakemake/config/espript_colors.tsv"
+        colors=config["espript_colors"]
     script:
         "scripts/espript__add_legend_to_alignment.py"
 
 rule espript__convert_to_pdf:
     input:
-        ps = "results/{geneset}/introns/{gene_name}/{gene_name}-alignment.grouped.legend.ps"
+        ps = result_path("{geneset}/introns/{gene_name}/{gene_name}-alignment.grouped.legend.ps")
     output:
-        pdf = "results/{geneset}/introns/{gene_name}/{gene_name}.alignment_intron_phases.pdf"
+        pdf = result_path("{geneset}/introns/{gene_name}/{gene_name}.alignment_intron_phases.pdf")
     shell:
         r"""
         ps2pdf {input} {output}
@@ -859,10 +890,10 @@ rule espript__convert_to_pdf:
 
 rule taxonomy__build_cladogram:
     input:
-        lineages="results/{geneset}/taxonomy/taxonomy_lineages.txt"   # one lineage per line, ';'-separated
+        lineages=result_path("{geneset}/taxonomy/taxonomy_lineages.txt")   # one lineage per line, ';'-separated
     output:
-        newick="results/{geneset}/taxonomy/cladogram.nwk",
-        nodes="results/{geneset}/taxonomy/nodes.tsv"
+        newick=result_path("{geneset}/taxonomy/cladogram.nwk"),
+        nodes=result_path("{geneset}/taxonomy/nodes.tsv")
     conda:
         "envs/python.yaml"
     threads: 1
@@ -872,11 +903,11 @@ rule taxonomy__build_cladogram:
 
 rule taxonomy__render_by_class:
     input:
-        nwk="results/{geneset}/taxonomy/cladogram.nwk",         # or opentree.nwk
+        nwk=result_path("{geneset}/taxonomy/cladogram.nwk"),         # or opentree.nwk
         samples=config["sample_table"]                 # e.g., snakemake/config/species.csv
     output:
-        pdf="results/{geneset}/taxonomy/cladogram.pdf",
-        legend="results/{geneset}/taxonomy/class_colors.tsv"
+        pdf=result_path("{geneset}/taxonomy/cladogram.pdf"),
+        legend=result_path("{geneset}/taxonomy/class_colors.tsv")
     conda:
         "envs/python.yaml"                    # same env as before (pandas, biopython, matplotlib)
     threads: 1

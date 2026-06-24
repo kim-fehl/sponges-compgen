@@ -1,4 +1,9 @@
 # Inputs
+# Relative paths are resolved from the snakemake/ directory.
+resources_dir:             "../resources"
+results_dir:               "../results"
+logs_dir:                  "../logs"
+
 geneset:                  "ups"
 pepfile:                  "config/pep_config.yaml"
 sample_table:             "config/species.csv"
@@ -29,6 +34,7 @@ max_gene_results: 8
 # software paths
 gene_painter_path: workflow/scripts/gene_painter
 espript_path: /home/kim/bin/ESPript
+espript_colors: config/espript_colors.tsv
 
 #trimal
 trimal_resoverlap: 0.9
