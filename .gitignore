@@ -11,7 +11,7 @@
 .nf-test/
 .snakemake/
 bin/__pycache__
-data/
+/data/
 logs/
 resources/
 results/
@@ -20,6 +20,8 @@ snakemake/workflow/drafts/Snakefile.draft_parts.sml
 snakemake/workflow/scripts/gene_painter/example/
 test_data/
 test_data_temp/
+!tests/data/
+!tests/data/**
 tests/results/
 tests/python/__pycache__
 work/

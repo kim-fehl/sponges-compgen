@@ -1,0 +1,4 @@
+##gff-version 3
+chr1	test	gene	1	42	.	+	.	ID=gene-Aque1-1;Name=Aque1_gene_1
+chr1	test	mRNA	1	42	.	+	.	ID=rna-Aque1-1;Parent=gene-Aque1-1
+chr1	test	CDS	1	42	.	+	0	ID=cds-Aque1-1;Parent=rna-Aque1-1

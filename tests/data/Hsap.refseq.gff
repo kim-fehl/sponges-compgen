@@ -1,0 +1,4 @@
+##gff-version 3
+chr1	test	gene	1	39	.	+	.	ID=gene-Hsap-1;Name=Hsap_gene_1
+chr1	test	mRNA	1	39	.	+	.	ID=rna-Hsap-1;Parent=gene-Hsap-1
+chr1	test	CDS	1	39	.	+	0	ID=cds-Hsap-1;Parent=rna-Hsap-1

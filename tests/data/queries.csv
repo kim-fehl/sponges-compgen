@@ -1,0 +1,3 @@
+query_id,fasta,record_id,query_species,query_class,display_name
+a1_PSMA6,tests/data/query_ups.faa,a1_PSMA6,Homo sapiens,Mammalia,PSMA6
+PA200_PSME4,tests/data/query_ups.faa,PA200_PSME4,Homo sapiens,Mammalia,PA200 / PSME4

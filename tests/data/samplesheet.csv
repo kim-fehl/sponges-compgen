@@ -1,0 +1,3 @@
+sample_id,species,tax_class,source,asg_sample_id,asg_download_id,refseq_accession,genome_fasta,gff,protein_fasta
+Hsap,Homo sapiens,Mammalia,local,,,,tests/data/Hsap.refseq_original.fna,tests/data/Hsap.refseq.gff,tests/data/Hsap.refseq.faa
+Aque1,Amphimedon queenslandica,Demospongiae,local,,,,tests/data/Aque1.refseq_original.fna,tests/data/Aque1.refseq.gff,tests/data/Aque1.refseq.faa
