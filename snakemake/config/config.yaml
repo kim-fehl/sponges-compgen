@@ -1,8 +1,6 @@
 # Inputs
 # Relative paths are resolved from the snakemake/ directory.
-resources_dir:             "../resources"
-results_dir:               "../results"
-logs_dir:                  "../logs"
+workdir:                  ".."
 
 geneset:                  "vcp"
 pepfile:                  "config/pep_config.yaml"

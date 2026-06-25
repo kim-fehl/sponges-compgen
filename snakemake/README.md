@@ -1,16 +1,15 @@
 # Snakemake workflow
 
 Review `config/config.yaml` before running. In particular, set the query,
-geneset name, filtering parameters, and storage directories:
+geneset name, filtering parameters, and working directory:
 
 ```yaml
-resources_dir: "../resources"
-results_dir: "../results"
-logs_dir: "../logs"
+workdir: ".."
 ```
 
-Relative paths are resolved from the `snakemake/` directory. Absolute paths
-can also be used.
+The default makes `resources/`, `results/`, `logs/`, and `.snakemake/` live
+at the repository root. Relative `workdir` values are resolved from the
+`snakemake/` directory; absolute paths can also be used.
 
 Check the planned jobs without executing them:
 
@@ -32,8 +31,7 @@ snakemake \
   --cores 8
 ```
 
-To build a specific output, add its absolute configured path as the target.
-The workflow normalizes configured storage directories to absolute paths:
+To build a specific output, add its path relative to the configured workdir:
 
 ```bash
 snakemake \
@@ -41,7 +39,7 @@ snakemake \
   --configfile config/config.yaml \
   --profile ../profile/default \
   --cores 8 \
-  "$PWD/../results/GENESET/msa/GENE_NAME.trimmed.faa"
+  results/GENESET/msa/GENE_NAME.trimmed.faa
 ```
 
 Use `--rerun-triggers mtime` when reusing outputs created before the workflow
