@@ -717,16 +717,17 @@ rule add_species_to_representative_fasta:
 rule filter_msa_with_cialign:
     input:
         msa="results/{geneset}/msa/{gene_name}.renamed.faa",
+        threshold="results/{geneset}/msa/{gene_name}.cialign_selected_threshold.txt",
+        insertion_remove="results/{geneset}/msa/{gene_name}.cialign_insertion_remove_ids.txt",
         retain=lambda wc: [config["cialign_retain_list"]]
                           if config.get("cialign_retain_list") else []
     output:
-        alignment="results/{geneset}/msa/{gene_name}.filtered.faa",
+        sequences="results/{geneset}/msa/{gene_name}.filtered.unaligned.faa",
         removed="results/{geneset}/msa/{gene_name}.cialign_removed.txt",
         cialign_log="results/{geneset}/msa/{gene_name}.cialign_log.txt"
     log:
         "logs/{geneset}/{gene_name}.cialign.log"
     params:
-        minperc=lambda wc: config.get("cialign_remove_divergent_minperc", 0.30),
         stem=lambda wc: f"results/{wc.geneset}/msa/{wc.gene_name}.cialign",
         retain_arg=(
             f"--retain_list {shlex.quote(config['cialign_retain_list'])}"
@@ -736,31 +737,189 @@ rule filter_msa_with_cialign:
         "envs/environment.yaml"
     shell:
         r"""
-        mkdir -p "$(dirname {output.alignment})" "$(dirname {log})"
+        mkdir -p "$(dirname {output.sequences})" "$(dirname {log})"
         export MPLCONFIGDIR="{resources.tmpdir}/matplotlib"
         mkdir -p "$MPLCONFIGDIR"
 
         sequence_count=$(grep -c '^>' {input.msa})
         if [ "$sequence_count" -lt 3 ]; then
-          cp {input.msa} {output.alignment}
           printf 'CIAlign remove_divergent skipped: requires at least 3 sequences; found %s\n' \
             "$sequence_count" > {output.removed}
           printf 'CIAlign remove_divergent skipped: requires at least 3 sequences; found %s\n' \
             "$sequence_count" > {output.cialign_log}
           printf 'CIAlign remove_divergent skipped for %s: found %s sequences\n' \
             "{input.msa}" "$sequence_count" > {log}
+          source_alignment={input.msa}
         else
+          selected_threshold=$(cat {input.threshold})
           CIAlign \
             --infile {input.msa} \
             --outfile_stem {params.stem} \
             --remove_divergent \
-            --remove_divergent_minperc {params.minperc} \
+            --remove_divergent_minperc "$selected_threshold" \
+            --keep_gaponly \
             {params.retain_arg} \
             --silent \
             > {log} 2>&1
-          mv {params.stem}_cleaned.fasta {output.alignment}
+          source_alignment={params.stem}_cleaned.fasta
+          if [ -s {input.insertion_remove} ]; then
+            insertion_ids=$(paste -sd, {input.insertion_remove})
+            printf 'remove_singleton_insertions\t%s\n' "$insertion_ids" \
+              >> {output.removed}
+          fi
+        fi
+
+        python {workflow.basedir}/scripts/filter_alignment_sequences.py \
+          --alignment "$source_alignment" \
+          --remove-list {input.insertion_remove} \
+          --outfile {output.sequences} \
+          --unalign
+        if [ "$source_alignment" != "{input.msa}" ]; then
+          rm "$source_alignment"
         fi
         """
+
+
+rule realign_filtered_proteins:
+    input:
+        fasta="results/{geneset}/msa/{gene_name}.filtered.unaligned.faa"
+    output:
+        alignment="results/{geneset}/msa/{gene_name}.filtered.faa"
+    log:
+        "logs/{geneset}/{gene_name}.filtered_alignment.log"
+    threads:
+        config["max_threads"]
+    params:
+        aligner=ALIGNER,
+        mafft_options=config.get("mafft_options", "--auto --quiet"),
+        muscle_options=config.get("muscle_options", "")
+    conda:
+        "envs/environment.yaml"
+    shell:
+        r"""
+        if [ "{params.aligner}" = "mafft" ]; then
+          mafft \
+            --thread {threads} \
+            {params.mafft_options} \
+            {input.fasta} \
+            > {output.alignment} \
+            2> {log}
+        else
+          OMP_NUM_THREADS={threads} muscle \
+            -threads {threads} \
+            -align {input.fasta} \
+            {params.muscle_options} \
+            -output {output.alignment} \
+            &> {log}
+        fi
+        """
+
+
+# Optional diagnostic target for choosing the CIAlign divergence threshold.
+rule scan_cialign_divergence_thresholds:
+    input:
+        msa="results/{geneset}/msa/{gene_name}.renamed.faa",
+        retain=lambda wc: [config["cialign_retain_list"]]
+                          if config.get("cialign_retain_list") else []
+    output:
+        table="results/{geneset}/msa/{gene_name}.cialign_threshold_scan.tsv",
+        selected="results/{geneset}/msa/{gene_name}.cialign_selected_threshold.txt"
+    threads:
+        min(config["max_threads"], 8)
+    params:
+        minimum=config.get("cialign_threshold_scan_min", 0.20),
+        maximum=config.get("cialign_threshold_scan_max", 0.65),
+        step=config.get("cialign_threshold_scan_step", 0.005),
+        min_removed=config.get("cialign_threshold_scan_min_removed_fraction", 0.05),
+        max_removed=config.get("cialign_threshold_scan_max_removed_fraction", 0.20),
+        retain_arg=(
+            f"--retain-list {shlex.quote(config['cialign_retain_list'])}"
+            if config.get("cialign_retain_list") else ""
+        )
+    conda:
+        "envs/environment.yaml"
+    shell:
+        r"""
+        python {workflow.basedir}/scripts/cialign_threshold_scan.py \
+          --infile {input.msa} \
+          --outfile {output.table} \
+          --selected-outfile {output.selected} \
+          --minimum {params.minimum} \
+          --maximum {params.maximum} \
+          --step {params.step} \
+          --min-removed-fraction {params.min_removed} \
+          --max-removed-fraction {params.max_removed} \
+          --threads {threads} {params.retain_arg}
+        """
+
+
+# Detect low-support insertion columns with CIAlign, map those columns back to
+# their carrier sequences, and flag sufficiently large singleton insertions
+# for whole-sequence removal.
+rule detect_cialign_singleton_insertions:
+    input:
+        msa="results/{geneset}/msa/{gene_name}.renamed.faa",
+        retain=lambda wc: [config["cialign_retain_list"]]
+                          if config.get("cialign_retain_list") else []
+    output:
+        report="results/{geneset}/msa/{gene_name}.cialign_insertions_removed.txt",
+        candidates="results/{geneset}/msa/{gene_name}.cialign_insertion_candidates.tsv",
+        remove_ids="results/{geneset}/msa/{gene_name}.cialign_insertion_remove_ids.txt",
+        cialign_log="results/{geneset}/msa/{gene_name}.cialign_insertions_log.txt"
+    log:
+        "logs/{geneset}/{gene_name}.cialign_insertions.log"
+    params:
+        stem=lambda wc: f"results/{wc.geneset}/msa/{wc.gene_name}.cialign_insertions",
+        min_size=config.get("cialign_insertion_min_size", 10),
+        max_size=config.get("cialign_insertion_max_size", 500),
+        min_flank=config.get("cialign_insertion_min_flank", 5),
+        max_support=config.get("cialign_insertion_max_support_sequences", 1),
+        min_total=config.get("cialign_insertion_auto_remove_min_total_residues", 50),
+        retain_arg=(
+            f"--retain-list {shlex.quote(config['cialign_retain_list'])}"
+            if config.get("cialign_retain_list") else ""
+        )
+    conda:
+        "envs/environment.yaml"
+    shell:
+        r"""
+        mkdir -p "$(dirname {output.report})" "$(dirname {log})"
+        export MPLCONFIGDIR="{resources.tmpdir}/matplotlib"
+        mkdir -p "$MPLCONFIGDIR"
+
+        sequence_count=$(grep -c '^>' {input.msa})
+        if [ "$sequence_count" -lt 3 ]; then
+          : > {output.report}
+          printf 'CIAlign remove_insertions skipped: requires at least 3 sequences; found %s\n' \
+            "$sequence_count" > {output.cialign_log}
+          printf 'CIAlign remove_insertions skipped for %s: found %s sequences\n' \
+            "{input.msa}" "$sequence_count" > {log}
+        else
+          insertion_min_perc=$(awk -v support={params.max_support} \
+            -v count="$sequence_count" \
+            'BEGIN {{ printf "%.12f", (support + 0.5) / count }}')
+          CIAlign \
+            --infile {input.msa} \
+            --outfile_stem {params.stem} \
+            --remove_insertions \
+            --insertion_min_size {params.min_size} \
+            --insertion_max_size {params.max_size} \
+            --insertion_min_flank {params.min_flank} \
+            --insertion_min_perc "$insertion_min_perc" \
+            --keep_gaponly \
+            --silent \
+            > {log} 2>&1
+          rm {params.stem}_cleaned.fasta
+        fi
+
+        python {workflow.basedir}/scripts/cialign_insertion_candidates.py \
+          --alignment {input.msa} \
+          --removed-report {output.report} \
+          --outfile {output.candidates} \
+          --removal-list {output.remove_ids} \
+          --min-total-residues {params.min_total} {params.retain_arg}
+        """
+
 
 rule download_ncbi_taxonomy_dump:
     output:

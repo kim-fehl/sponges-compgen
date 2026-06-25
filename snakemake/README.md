@@ -3,25 +3,70 @@
 Review `config/config.yaml` before running. In particular, set the query,
 geneset name, filtering parameters, and working directory.
 
-CIAlign removes whole divergent sequences from each protein MSA. The default
-workflow threshold is deliberately more permissive than CIAlign's default:
+CIAlign removes whole divergent sequences from each protein MSA. The workflow
+scans thresholds from 0.20 in 0.005 increments, stops after more than 20% of
+sequences would be removed, and automatically selects the knee using a
+two-segment linear-regression breakpoint. A selected threshold must remove at
+least 5% of input sequences:
 
 ```yaml
-cialign_remove_divergent_minperc: 0.30
 cialign_retain_list:
+cialign_threshold_scan_min: 0.20
+cialign_threshold_scan_max: 0.65
+cialign_threshold_scan_step: 0.005
+cialign_threshold_scan_min_removed_fraction: 0.05
+cialign_threshold_scan_max_removed_fraction: 0.20
 ```
 
-A retained sequence must match the most common alignment residue at more than
-the configured fraction of positions. Set `cialign_retain_list` to a file
-containing one exact FASTA sequence ID per line to protect trusted sequences.
-CIAlign writes its decisions to
+A retained sequence must match the most common alignment residue above the
+automatically selected threshold. Set `cialign_retain_list` to a file containing
+one exact FASTA sequence ID per line to protect trusted sequences. CIAlign writes
+its decisions to
 `results/GENESET/msa/GENE_NAME.cialign_removed.txt`. Alignments with fewer than
 three sequences are passed through unchanged because CIAlign cannot apply its
 divergence filter to them.
 
-On the current 229-sequence VCP alignment, thresholds of 0.30, 0.40, 0.45, and
-0.55 retained 223, 146, 85, and 65 sequences respectively. This sharp drop is
-why the workflow starts at 0.30.
+The selected threshold is written to
+`results/GENESET/msa/GENE_NAME.cialign_selected_threshold.txt`.
+
+Generate a complete threshold-scan table for one gene with:
+
+```bash
+snakemake \
+  --snakefile workflow/Snakefile \
+  --configfile config/config.yaml \
+  --profile ../profile/default \
+  --cores 8 \
+  results/GENESET/msa/GENE_NAME.cialign_threshold_scan.tsv
+```
+
+The scan range and resolution are controlled by
+`cialign_threshold_scan_min`, `cialign_threshold_scan_max`, and
+`cialign_threshold_scan_step`. The output includes retained and removed sequence
+counts, the incremental drop at each threshold, the selected knee, and removed
+IDs.
+
+CIAlign is also run in insertion-detection mode without using its trimmed
+alignment. Reported insertion columns are mapped back to the sequences carrying
+them. By default, only regions supported by one sequence are considered, and a
+sequence is removed when it carries at least 50 total flagged residues:
+
+```yaml
+cialign_insertion_min_size: 10
+cialign_insertion_max_size: 500
+cialign_insertion_min_flank: 5
+cialign_insertion_max_support_sequences: 1
+cialign_insertion_auto_remove_min_total_residues: 50
+```
+
+All candidates remain available in
+`results/GENESET/msa/GENE_NAME.cialign_insertion_candidates.tsv`; shorter
+insertions are reported but retained.
+
+After both row filters, gaps are removed from the retained proteins and they
+are aligned again with the configured `aligner`. The resulting
+`GENE_NAME.filtered.faa` is used by GenePainter and the downstream ESPript
+steps.
 
 Set the working directory with:
 

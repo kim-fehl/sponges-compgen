@@ -35,12 +35,21 @@ mafft_options: "--auto --quiet"
 muscle_options: ""
 
 # Whole-sequence MSA filtering with CIAlign
-# Retain sequences matching the alignment consensus at more than this fraction
-# of positions. CIAlign's own default is 0.65, which is too aggressive for the
-# divergent orthologues in this dataset.
-cialign_remove_divergent_minperc: 0.30
 # Optional file with one exact FASTA sequence ID per line that CIAlign must keep.
 cialign_retain_list:
+# Divergence threshold scan and automatic knee selection.
+cialign_threshold_scan_min: 0.20
+cialign_threshold_scan_max: 0.65
+cialign_threshold_scan_step: 0.005
+cialign_threshold_scan_min_removed_fraction: 0.05
+cialign_threshold_scan_max_removed_fraction: 0.20
+
+# Singleton-insertion detection and whole-sequence removal.
+cialign_insertion_min_size: 10
+cialign_insertion_max_size: 500
+cialign_insertion_min_flank: 5
+cialign_insertion_max_support_sequences: 1
+cialign_insertion_auto_remove_min_total_residues: 50
 
 # software paths
 gene_painter_path: workflow/scripts/gene_painter
