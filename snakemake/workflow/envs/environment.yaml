@@ -17,3 +17,4 @@ dependencies:
   - trimal
   - librsvg
   - muscle
+  - mafft

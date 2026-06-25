@@ -40,7 +40,17 @@ local_samples = [s for s in samples if s['source'] == 'local']
 # rep_df   = pd.read_csv(f"results/{config['geneset']}/blast_results_representative.tsv", sep="\t")
 # GENE_NAMES = rep_df['gene_name'].unique().tolist()
 
-GENE_NAMES = pd.unique([line[1:].split(None, 1)[0] for line in open(config["query"]) if line.startswith('>')])
+GENE_NAMES = list(dict.fromkeys(
+    line[1:].split(None, 1)[0]
+    for line in open(config["query"])
+    if line.startswith(">")
+))
+
+ALIGNER = config.get("aligner", "mafft").lower()
+if ALIGNER not in {"mafft", "muscle"}:
+    raise ValueError(
+        f"Unsupported aligner {ALIGNER!r}; choose 'mafft' or 'muscle'"
+    )
 
 # Aggregate final targets, including merged FASTA
 rule all:
@@ -48,7 +58,7 @@ rule all:
         "logs/all_data_processed.txt",
         # "results/{geneset}/blast_results_gene_counts.tsv",
         # per-gene MSAs (pre-trim and trimmed)
-        expand("results/{geneset}/msa/{gene_name}.muscle5.faa", gene_name=GENE_NAMES, geneset=config["geneset"]),
+        expand("results/{geneset}/msa/{gene_name}.aligned.faa", gene_name=GENE_NAMES, geneset=config["geneset"]),
         expand("results/{geneset}/msa/{gene_name}.trimmed.faa", gene_name=GENE_NAMES, geneset=config["geneset"]),
         # GenePainter trees and SVGs
         # expand("results/{geneset}/introns/{gene_name}.tree.nwk", gene_name=GENE_NAMES, geneset=config["geneset"]),
@@ -521,7 +531,7 @@ rule genepainter__rename_fasta_headers:
     Only IDs present in the map are rewritten; others are passed through unchanged.
     """
     input:
-        fasta="results/{geneset}/msa/{gene_name}.muscle5.faa",
+        fasta="results/{geneset}/msa/{gene_name}.aligned.faa",
         rename_map="results/{geneset}/introns/transcripts_renamed.tsv"
     output:
         "results/{geneset}/msa/{gene_name}.renamed.faa"
@@ -613,23 +623,37 @@ rule extract_representative_hits_sequences_by_gene:
         """
 
 
-rule make_muscle5_protein_msa:
+rule make_protein_msa:
     input:
         fasta="results/{geneset}/msa/{gene_name}.raw.faa"
     output:
-        alignment="results/{geneset}/msa/{gene_name}.muscle5.faa"
+        alignment="results/{geneset}/msa/{gene_name}.aligned.faa"
     log:
-        "logs/{geneset}/{gene_name}.muscle.log"
+        "logs/{geneset}/{gene_name}.alignment.log"
     threads: config["max_threads"]
+    params:
+        aligner=ALIGNER,
+        mafft_options=config.get("mafft_options", "--auto"),
+        muscle_options=config.get("muscle_options", "")
     conda:
         "envs/environment.yaml"
     shell:
         r"""
-        OMP_NUM_THREADS={threads} muscle \
-          -threads {threads} \
-          -align {input.fasta} \
-          -output {output.alignment} \
-          &> {log}
+        if [ "{params.aligner}" = "mafft" ]; then
+          mafft \
+            --thread {threads} \
+            {params.mafft_options} \
+            {input.fasta} \
+            > {output.alignment} \
+            2> {log}
+        else
+          OMP_NUM_THREADS={threads} muscle \
+            -threads {threads} \
+            -align {input.fasta} \
+            {params.muscle_options} \
+            -output {output.alignment} \
+            &> {log}
+        fi
         """
 
 
@@ -641,7 +665,7 @@ rule make_muscle5_protein_msa:
 #     Only IDs present in the map are rewritten; others are passed through unchanged.
 #     """
 #     input:
-#         msa="results/{geneset}/msa/{gene_name}.muscle5.faa",
+#         msa="results/{geneset}/msa/{gene_name}.aligned.faa",
 #         rename_map="results/{geneset}/introns/transcripts_renamed.tsv"
 #     output:
 #         "results/{geneset}/msa/{gene_name}.renamed.faa"
