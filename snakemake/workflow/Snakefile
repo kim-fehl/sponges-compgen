@@ -161,13 +161,30 @@ def get_unified_input(wildcards):
     elif sample_obj.source == 'RefSeq':
         return resource_path(f"refseq_data/{sample_name}/{sample_name}.refseq.{ext}")
     elif sample_obj.source == 'local':
-        if ext == 'faa':
-            return sample_obj.local_faa
-        else:  # gff
-            return sample_obj.local_gff
+        return resource_path(f"local_data/{sample_name}/{sample_name}.local.{ext}")
 
     else:
         raise ValueError(f"Unknown source '{sample_obj.source}' for sample {sample_name}")
+
+
+def get_local_source(wildcards, field):
+    sample_obj = next(
+        s for s in local_samples if s.sample_name == wildcards.sample
+    )
+    return getattr(sample_obj, field)
+
+
+rule process_local_data:
+    input:
+        faa=lambda wc: get_local_source(wc, "local_faa"),
+        gff=lambda wc: get_local_source(wc, "local_gff")
+    output:
+        faa=resource_path("local_data/{sample}/{sample}.local.faa"),
+        gff=resource_path("local_data/{sample}/{sample}.local.gff")
+    conda:
+        "envs/python.yaml"
+    script:
+        "scripts/process_local_data.py"
 
 
 # Unified symlink rule for all sources

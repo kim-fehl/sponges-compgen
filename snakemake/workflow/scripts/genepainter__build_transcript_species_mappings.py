@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 
-from snakemake.script import Snakemake  # noqa: F401
 import pandas as pd
 import os
 

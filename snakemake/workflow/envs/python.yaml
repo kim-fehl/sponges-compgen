@@ -7,7 +7,6 @@ dependencies:
   - python>=3.9
   - pandas
   - biopython>=1.79
-  - snakemake
   - flashtext
   - muscle
   - matplotlib

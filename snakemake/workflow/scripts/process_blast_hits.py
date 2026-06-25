@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 
-from snakemake.script import Snakemake
 import pandas as pd
 
 def process_blast_hits(input_file, output_file, species_meta_file, blast_fields, mode, max_gene_results=1):
