@@ -31,7 +31,7 @@ max_gene_results: 8
 
 # Multiple sequence alignment
 aligner: mafft         # supported: mafft, muscle
-mafft_options: "--auto"
+mafft_options: "--auto --quiet"
 muscle_options: ""
 
 # software paths

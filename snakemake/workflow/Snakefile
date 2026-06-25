@@ -633,7 +633,7 @@ rule make_protein_msa:
     threads: config["max_threads"]
     params:
         aligner=ALIGNER,
-        mafft_options=config.get("mafft_options", "--auto"),
+        mafft_options=config.get("mafft_options", "--auto --quiet"),
         muscle_options=config.get("muscle_options", "")
     conda:
         "envs/environment.yaml"
