@@ -6,6 +6,9 @@ channels:
   - bioconda
   - defaults
 dependencies:
+  # CIAlign 1.1.4 still uses numpy.in1d, which was removed in newer NumPy.
+  - python>=3.10,<3.13
+  - numpy<2
   - ncbi-datasets-cli
   - pigz
   - diamond
@@ -14,7 +17,7 @@ dependencies:
   - perl
   - jq
   - ruby
-  - trimal
+  - cialign=1.1.4
   - librsvg
   - muscle
   - mafft

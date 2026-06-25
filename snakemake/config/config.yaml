@@ -34,11 +34,15 @@ aligner: mafft         # supported: mafft, muscle
 mafft_options: "--auto --quiet"
 muscle_options: ""
 
+# Whole-sequence MSA filtering with CIAlign
+# Retain sequences matching the alignment consensus at more than this fraction
+# of positions. CIAlign's own default is 0.65, which is too aggressive for the
+# divergent orthologues in this dataset.
+cialign_remove_divergent_minperc: 0.30
+# Optional file with one exact FASTA sequence ID per line that CIAlign must keep.
+cialign_retain_list:
+
 # software paths
 gene_painter_path: workflow/scripts/gene_painter
 espript_path: /home/kim/bin/ESPript
 espript_colors: config/espript_colors.tsv
-
-#trimal
-trimal_resoverlap: 0.9
-trimal_seqoverlap: 80

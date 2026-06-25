@@ -7,6 +7,7 @@
 #   6. Merge all selected .faa into a single file
 
 import os
+import shlex
 import subprocess, json
 import peppy
 import pandas as pd
@@ -22,8 +23,16 @@ def pipeline_path(path):
     path = os.path.expanduser(path)
     return path if os.path.isabs(path) else os.path.join(PIPELINE_ROOT, path)
 
-for key in ("pepfile", "sample_table", "query", "query_gff", "gene_painter_path", "espript_colors"):
-    if key in config:
+for key in (
+    "pepfile",
+    "sample_table",
+    "query",
+    "query_gff",
+    "gene_painter_path",
+    "espript_colors",
+    "cialign_retain_list",
+):
+    if config.get(key):
         config[key] = pipeline_path(config[key])
 
 workdir: pipeline_path(config.get("workdir", ".."))
@@ -57,9 +66,9 @@ rule all:
     input:
         "logs/all_data_processed.txt",
         # "results/{geneset}/blast_results_gene_counts.tsv",
-        # per-gene MSAs (pre-trim and trimmed)
+        # per-gene MSAs (unfiltered and sequence-filtered)
         expand("results/{geneset}/msa/{gene_name}.aligned.faa", gene_name=GENE_NAMES, geneset=config["geneset"]),
-        expand("results/{geneset}/msa/{gene_name}.trimmed.faa", gene_name=GENE_NAMES, geneset=config["geneset"]),
+        expand("results/{geneset}/msa/{gene_name}.filtered.faa", gene_name=GENE_NAMES, geneset=config["geneset"]),
         # GenePainter trees and SVGs
         # expand("results/{geneset}/introns/{gene_name}.tree.nwk", gene_name=GENE_NAMES, geneset=config["geneset"]),
         # expand("results/{geneset}/introns/{gene_name}.tree.svg", gene_name=GENE_NAMES, geneset=config["geneset"]),
@@ -702,21 +711,55 @@ rule add_species_to_representative_fasta:
         "scripts/add_species_to_fasta_headers.sh"
 
 
-# Trim MSAs with trimal using configurable parameters
-rule trim_msa_with_trimal:
+# Remove divergent whole sequences with CIAlign. CIAlign also deletes columns
+# that become all-gap after row removal; it does not trim residues from retained
+# sequences.
+rule filter_msa_with_cialign:
     input:
-        "results/{geneset}/msa/{gene_name}.renamed.faa"
+        msa="results/{geneset}/msa/{gene_name}.renamed.faa",
+        retain=lambda wc: [config["cialign_retain_list"]]
+                          if config.get("cialign_retain_list") else []
     output:
-        "results/{geneset}/msa/{gene_name}.trimmed.faa"
+        alignment="results/{geneset}/msa/{gene_name}.filtered.faa",
+        removed="results/{geneset}/msa/{gene_name}.cialign_removed.txt",
+        cialign_log="results/{geneset}/msa/{gene_name}.cialign_log.txt"
+    log:
+        "logs/{geneset}/{gene_name}.cialign.log"
     params:
-        resoverlap=lambda wc: config.get("trimal_resoverlap", 0.95),
-        seqoverlap=lambda wc: config.get("trimal_seqoverlap", 95)
+        minperc=lambda wc: config.get("cialign_remove_divergent_minperc", 0.30),
+        stem=lambda wc: f"results/{wc.geneset}/msa/{wc.gene_name}.cialign",
+        retain_arg=(
+            f"--retain_list {shlex.quote(config['cialign_retain_list'])}"
+            if config.get("cialign_retain_list") else ""
+        )
     conda:
         "envs/environment.yaml"
     shell:
         r"""
-        mkdir -p $(dirname {output})
-        trimal -in {input} -out {output} -resoverlap {params.resoverlap} -seqoverlap {params.seqoverlap}
+        mkdir -p "$(dirname {output.alignment})" "$(dirname {log})"
+        export MPLCONFIGDIR="{resources.tmpdir}/matplotlib"
+        mkdir -p "$MPLCONFIGDIR"
+
+        sequence_count=$(grep -c '^>' {input.msa})
+        if [ "$sequence_count" -lt 3 ]; then
+          cp {input.msa} {output.alignment}
+          printf 'CIAlign remove_divergent skipped: requires at least 3 sequences; found %s\n' \
+            "$sequence_count" > {output.removed}
+          printf 'CIAlign remove_divergent skipped: requires at least 3 sequences; found %s\n' \
+            "$sequence_count" > {output.cialign_log}
+          printf 'CIAlign remove_divergent skipped for %s: found %s sequences\n' \
+            "{input.msa}" "$sequence_count" > {log}
+        else
+          CIAlign \
+            --infile {input.msa} \
+            --outfile_stem {params.stem} \
+            --remove_divergent \
+            --remove_divergent_minperc {params.minperc} \
+            {params.retain_arg} \
+            --silent \
+            > {log} 2>&1
+          mv {params.stem}_cleaned.fasta {output.alignment}
+        fi
         """
 
 rule download_ncbi_taxonomy_dump:
@@ -738,10 +781,10 @@ rule extract_taxonomy:
         "scripts/taxonomy__get_lineages_from_taxdump.py"
         
 
-# Run GenePainter per gene on trimmed MSA using transcript-level GFF directory
+# Run GenePainter per gene on sequence-filtered MSA using transcript-level GFF directory
 rule genepainter__run:
     input:
-        msa="results/{geneset}/msa/{gene_name}.trimmed.faa",
+        msa="results/{geneset}/msa/{gene_name}.filtered.faa",
         taxonomy="results/{geneset}/taxonomy/taxonomy_lineages.txt",
         tx2species="results/{geneset}/introns/transcripts_to_species.txt",
         gff_ready=expand("results/{geneset}/gff/transcript_level/.{sample}.symlinks_complete",
