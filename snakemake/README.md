@@ -52,11 +52,11 @@ them. By default, only regions supported by one sequence are considered, and a
 sequence is removed when it carries at least 50 total flagged residues:
 
 ```yaml
-cialign_insertion_min_size: 10
-cialign_insertion_max_size: 500
+cialign_insertion_min_size: 5
+cialign_insertion_max_size: 1000
 cialign_insertion_min_flank: 5
-cialign_insertion_max_support_sequences: 1
-cialign_insertion_auto_remove_min_total_residues: 50
+cialign_insertion_max_support_sequences: 2
+cialign_insertion_auto_remove_min_total_residues: 10
 ```
 
 All candidates remain available in
@@ -67,6 +67,11 @@ After both row filters, gaps are removed from the retained proteins and they
 are aligned again with the configured `aligner`. The resulting
 `GENE_NAME.filtered.faa` is used by GenePainter and the downstream ESPript
 steps.
+
+CIAlign also generates alignment-only QC overviews under
+`results/GENESET/msa/qc/` for both the original and filtered/realigned MSA:
+mini alignments, consensus-identity maps, coverage, information content,
+Shannon entropy, residue frequencies, and per-column statistics.
 
 Set the working directory with:
 

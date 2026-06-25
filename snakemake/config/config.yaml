@@ -45,11 +45,17 @@ cialign_threshold_scan_min_removed_fraction: 0.05
 cialign_threshold_scan_max_removed_fraction: 0.20
 
 # Singleton-insertion detection and whole-sequence removal.
-cialign_insertion_min_size: 10
-cialign_insertion_max_size: 500
+cialign_insertion_min_size: 5
+cialign_insertion_max_size: 1000
 cialign_insertion_min_flank: 5
-cialign_insertion_max_support_sequences: 1
-cialign_insertion_auto_remove_min_total_residues: 50
+cialign_insertion_max_support_sequences: 2
+cialign_insertion_auto_remove_min_total_residues: 10
+
+# CIAlign alignment-only QC plots.
+cialign_qc_plot_width: 12
+cialign_qc_plot_height: 8
+cialign_qc_stats_width: 12
+cialign_qc_stats_height: 4
 
 # software paths
 gene_painter_path: workflow/scripts/gene_painter

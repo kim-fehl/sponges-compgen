@@ -291,19 +291,19 @@ for i in range(num_layers):
         if q_lines:
             block += "\n".join(q_lines)
         if layer_blocks:
-            block += layer_blocks[0]
+            block += "\n" + layer_blocks[0]
     else:
         # Subsequent series: vertical shift + this layer's commands only
-        block += "@skip"
+        block += "\n@skip"
         if i < len(layer_blocks) and layer_blocks[i]:
-            block += layer_blocks[i]
+            block += "\n" + layer_blocks[i]
 
     block += "\n.\n"
     series_blocks.append(block)
 
 content = "\n".join(series_blocks)
 if groups_block:
-    content +=  groups_block + "\n"
+    content += "\n" + groups_block + "\n"
 content += ".\n\n"
 INP_OUT.write_text(content)
 

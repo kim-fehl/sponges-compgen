@@ -69,6 +69,8 @@ rule all:
         # per-gene MSAs (unfiltered and sequence-filtered)
         expand("results/{geneset}/msa/{gene_name}.aligned.faa", gene_name=GENE_NAMES, geneset=config["geneset"]),
         expand("results/{geneset}/msa/{gene_name}.filtered.faa", gene_name=GENE_NAMES, geneset=config["geneset"]),
+        expand("results/{geneset}/msa/qc/{gene_name}.original.input.png", gene_name=GENE_NAMES, geneset=config["geneset"]),
+        expand("results/{geneset}/msa/qc/{gene_name}.filtered.input.png", gene_name=GENE_NAMES, geneset=config["geneset"]),
         # GenePainter trees and SVGs
         # expand("results/{geneset}/introns/{gene_name}.tree.nwk", gene_name=GENE_NAMES, geneset=config["geneset"]),
         # expand("results/{geneset}/introns/{gene_name}.tree.svg", gene_name=GENE_NAMES, geneset=config["geneset"]),
@@ -82,6 +84,8 @@ rule all:
         # "results/{geneset}/gff/transcript_level/.symlinks_complete",
         # # sequence-to-species mapping
         # "results/{geneset}/introns/mapping.tsv"
+        expand("results/{geneset}/introns/{gene_name}/{gene_name}.alignment_intron_phases.pdf",
+                gene_name=GENE_NAMES, geneset=config["geneset"]),
 
 rule check_if_all_data_processed:
     input:
@@ -815,6 +819,77 @@ rule realign_filtered_proteins:
         """
 
 
+# Alignment-only QC overviews before and after sequence filtering/realignment.
+rule plot_cialign_qc:
+    input:
+        original="results/{geneset}/msa/{gene_name}.renamed.faa",
+        filtered="results/{geneset}/msa/{gene_name}.filtered.faa"
+    output:
+        original_input="results/{geneset}/msa/qc/{gene_name}.original.input.png",
+        original_identity="results/{geneset}/msa/qc/{gene_name}.original.consensus_identity.png",
+        original_coverage="results/{geneset}/msa/qc/{gene_name}.original.coverage.png",
+        original_information="results/{geneset}/msa/qc/{gene_name}.original.information_content.png",
+        original_entropy="results/{geneset}/msa/qc/{gene_name}.original.shannon_entropy.png",
+        original_resfreq="results/{geneset}/msa/qc/{gene_name}.original.residue_frequency.png",
+        original_stats="results/{geneset}/msa/qc/{gene_name}.original.column_stats.tsv",
+        filtered_input="results/{geneset}/msa/qc/{gene_name}.filtered.input.png",
+        filtered_identity="results/{geneset}/msa/qc/{gene_name}.filtered.consensus_identity.png",
+        filtered_coverage="results/{geneset}/msa/qc/{gene_name}.filtered.coverage.png",
+        filtered_information="results/{geneset}/msa/qc/{gene_name}.filtered.information_content.png",
+        filtered_entropy="results/{geneset}/msa/qc/{gene_name}.filtered.shannon_entropy.png",
+        filtered_resfreq="results/{geneset}/msa/qc/{gene_name}.filtered.residue_frequency.png",
+        filtered_stats="results/{geneset}/msa/qc/{gene_name}.filtered.column_stats.tsv"
+    params:
+        width=config.get("cialign_qc_plot_width", 12),
+        height=config.get("cialign_qc_plot_height", 8),
+        stats_width=config.get("cialign_qc_stats_width", 12),
+        stats_height=config.get("cialign_qc_stats_height", 4)
+    conda:
+        "envs/environment.yaml"
+    shell:
+        r"""
+        mkdir -p "$(dirname {output.original_input})"
+        tmpdir=$(mktemp -d "{resources.tmpdir}/cialign-qc.XXXXXX")
+        export MPLCONFIGDIR="$tmpdir/matplotlib"
+        mkdir -p "$MPLCONFIGDIR"
+
+        for label in original filtered; do
+          if [ "$label" = original ]; then
+            infile={input.original}
+          else
+            infile={input.filtered}
+          fi
+          CIAlign \
+            --infile "$infile" \
+            --outfile_stem "$tmpdir/$label" \
+            --plot_input \
+            --plot_consensus_identity \
+            --plot_stats_input \
+            --plot_width {params.width} \
+            --plot_height {params.height} \
+            --plot_stats_width {params.stats_width} \
+            --plot_stats_height {params.stats_height} \
+            --silent
+        done
+
+        mv "$tmpdir/original_input.png" {output.original_input}
+        mv "$tmpdir/original_consensus_identity.png" {output.original_identity}
+        mv "$tmpdir/original_input_coverage.png" {output.original_coverage}
+        mv "$tmpdir/original_input_information_content.png" {output.original_information}
+        mv "$tmpdir/original_input_shannon_entropy.png" {output.original_entropy}
+        mv "$tmpdir/original_input_resfreq.png" {output.original_resfreq}
+        mv "$tmpdir/original_input_column_stats.tsv" {output.original_stats}
+        mv "$tmpdir/filtered_input.png" {output.filtered_input}
+        mv "$tmpdir/filtered_consensus_identity.png" {output.filtered_identity}
+        mv "$tmpdir/filtered_input_coverage.png" {output.filtered_coverage}
+        mv "$tmpdir/filtered_input_information_content.png" {output.filtered_information}
+        mv "$tmpdir/filtered_input_shannon_entropy.png" {output.filtered_entropy}
+        mv "$tmpdir/filtered_input_resfreq.png" {output.filtered_resfreq}
+        mv "$tmpdir/filtered_input_column_stats.tsv" {output.filtered_stats}
+        rm -rf "$tmpdir"
+        """
+
+
 # Optional diagnostic target for choosing the CIAlign divergence threshold.
 rule scan_cialign_divergence_thresholds:
     input:
@@ -859,6 +934,7 @@ rule scan_cialign_divergence_thresholds:
 rule detect_cialign_singleton_insertions:
     input:
         msa="results/{geneset}/msa/{gene_name}.renamed.faa",
+        threshold="results/{geneset}/msa/{gene_name}.cialign_selected_threshold.txt",
         retain=lambda wc: [config["cialign_retain_list"]]
                           if config.get("cialign_retain_list") else []
     output:
@@ -875,6 +951,10 @@ rule detect_cialign_singleton_insertions:
         min_flank=config.get("cialign_insertion_min_flank", 5),
         max_support=config.get("cialign_insertion_max_support_sequences", 1),
         min_total=config.get("cialign_insertion_auto_remove_min_total_residues", 50),
+        cialign_retain_arg=(
+            f"--retain_list {shlex.quote(config['cialign_retain_list'])}"
+            if config.get("cialign_retain_list") else ""
+        ),
         retain_arg=(
             f"--retain-list {shlex.quote(config['cialign_retain_list'])}"
             if config.get("cialign_retain_list") else ""
@@ -894,12 +974,26 @@ rule detect_cialign_singleton_insertions:
             "$sequence_count" > {output.cialign_log}
           printf 'CIAlign remove_insertions skipped for %s: found %s sequences\n' \
             "{input.msa}" "$sequence_count" > {log}
+          insertion_alignment={input.msa}
         else
+          selected_threshold=$(cat {input.threshold})
+          prefilter_stem="{resources.tmpdir}/{wildcards.geneset}.{wildcards.gene_name}.cialign_divergence_prefilter"
+          CIAlign \
+            --infile {input.msa} \
+            --outfile_stem "$prefilter_stem" \
+            --remove_divergent \
+            --remove_divergent_minperc "$selected_threshold" \
+            --keep_gaponly \
+            {params.cialign_retain_arg} \
+            --silent \
+            >> {log} 2>&1
+          insertion_alignment="${{prefilter_stem}}_cleaned.fasta"
+          sequence_count=$(grep -c '^>' "$insertion_alignment")
           insertion_min_perc=$(awk -v support={params.max_support} \
             -v count="$sequence_count" \
             'BEGIN {{ printf "%.12f", (support + 0.5) / count }}')
           CIAlign \
-            --infile {input.msa} \
+            --infile "$insertion_alignment" \
             --outfile_stem {params.stem} \
             --remove_insertions \
             --insertion_min_size {params.min_size} \
@@ -913,11 +1007,14 @@ rule detect_cialign_singleton_insertions:
         fi
 
         python {workflow.basedir}/scripts/cialign_insertion_candidates.py \
-          --alignment {input.msa} \
+          --alignment "$insertion_alignment" \
           --removed-report {output.report} \
           --outfile {output.candidates} \
           --removal-list {output.remove_ids} \
           --min-total-residues {params.min_total} {params.retain_arg}
+        if [ "$insertion_alignment" != "{input.msa}" ]; then
+          rm "$insertion_alignment" "${{prefilter_stem}}_removed.txt" "${{prefilter_stem}}_log.txt"
+        fi
         """
 
 
@@ -1093,9 +1190,11 @@ rule espript__run:
     shell:
         r"""
         LOG=$(realpath {log})
+        PS=$(realpath -m {output.ps})
         ulimit -s unlimited
         cd "$(dirname {input.inp})" \
            && {params.espript_path} < "$(basename {input.inp})" > "$LOG" 2>&1
+        test -s "$PS"
         """
 
 rule espript__add_legend_to_alignment:
